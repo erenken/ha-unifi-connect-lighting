@@ -8,6 +8,7 @@ from pathlib import Path
 from custom_components.unifi_connect_lighting.models import lighting_groups
 from custom_components.unifi_connect_lighting.presets import (
     discover,
+    matching_option,
     matching_preset,
     preset_options,
 )
@@ -38,6 +39,13 @@ class TestPresets(unittest.TestCase):
         self.assertNotIn("Custom", options)
         self.assertNotIn("Multiple matches", options)
         self.assertEqual(options["Reading"], "0")
+
+    def test_matching_option_uses_the_label_of_the_matching_id(self):
+        duplicate = dict(self.records[2], id="first", name="Reading")
+        presets = discover([self.records[0], duplicate])
+        self.assertEqual(matching_option(self.group, presets), "Reading (2)")
+        self.assertIsNone(matching_option(None, presets))
+        self.assertIsNone(matching_option(self.group, {}))
 
     def test_ambiguous_or_unknown_state(self):
         self.records.append(dict(self.records[0], id="duplicate", name="Another schedule"))

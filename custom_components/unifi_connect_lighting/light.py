@@ -1,6 +1,12 @@
 """Connect lighting groups and individual ULED-AC panels."""
 
-from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEntity
+from homeassistant.components.light import (
+    ATTR_BRIGHTNESS,
+    ATTR_EFFECT,
+    ColorMode,
+    LightEntity,
+    LightEntityFeature,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -12,6 +18,7 @@ from .api import ConnectError
 from .const import DOMAIN
 from .coordinator import ConnectCoordinator, panel_info
 from .models import panel_actions, panel_state
+from .presets import CUSTOM, MULTIPLE, matching_option, preset_options
 
 
 async def async_setup_entry(
@@ -142,3 +149,38 @@ class GroupLight(ConnectLight):
     def _members(self) -> list[dict]:
         group = self.coordinator.groups.get(self._id)
         return list(group.panels.values()) if group else []
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self.coordinator.automations.async_add_listener(self._handle_coordinator_update)
+        )
+        self._enable_effects()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._enable_effects()
+        super()._handle_coordinator_update()
+
+    def _enable_effects(self) -> None:
+        # Keep the capability after discovery. Otherwise HA strips a stale effect
+        # request during inventory loss and sends a plain turn_on instead.
+        if self.coordinator.group_presets(self._id):
+            self._attr_supported_features = LightEntityFeature.EFFECT
+
+    @property
+    def effect_list(self) -> list[str]:
+        return list(preset_options(self.coordinator.group_presets(self._id)))
+
+    @property
+    def effect(self) -> str | None:
+        label = matching_option(
+            self.coordinator.groups.get(self._id), self.coordinator.group_presets(self._id)
+        )
+        return None if label in (CUSTOM, MULTIPLE) else label
+
+    async def async_turn_on(self, **kwargs) -> None:
+        if ATTR_EFFECT in kwargs:
+            await self.coordinator.run_option(self._id, kwargs[ATTR_EFFECT])
+            return
+        await super().async_turn_on(**kwargs)

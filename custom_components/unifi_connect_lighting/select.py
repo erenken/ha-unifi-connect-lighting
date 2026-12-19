@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import ConnectCoordinator
-from .presets import CUSTOM, MULTIPLE, matching_preset, preset_options
+from .presets import CUSTOM, MULTIPLE, matching_option, preset_options
 
 
 async def async_setup_entry(
@@ -72,13 +69,7 @@ class GroupPresetSelect(CoordinatorEntity[ConnectCoordinator], SelectEntity):
     def current_option(self) -> str | None:
         group = self.coordinator.groups.get(self._group_id)
         presets = self.coordinator.group_presets(self._group_id)
-        if not group or not presets:
-            return None
-        labeled = [
-            replace(presets[identifier], name=label)
-            for label, identifier in preset_options(presets).items()
-        ]
-        return matching_preset(group, labeled)
+        return matching_option(group, presets)
 
     @property
     def options(self) -> list[str]:
@@ -92,7 +83,4 @@ class GroupPresetSelect(CoordinatorEntity[ConnectCoordinator], SelectEntity):
     async def async_select_option(self, option: str) -> None:
         if option in (CUSTOM, MULTIPLE) and option == self.current_option:
             return
-        identifier = preset_options(self.coordinator.group_presets(self._group_id)).get(option)
-        if identifier is None:
-            raise HomeAssistantError("Preset unavailable. Check the group in Connect.")
-        await self.coordinator.run_preset(self._group_id, identifier, option=option)
+        await self.coordinator.run_option(self._group_id, option)

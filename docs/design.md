@@ -22,21 +22,34 @@
 Automation inventory refreshes independently of panel updates. The matching
 preset sensor uses exact target IDs and compares individual panel states instead
 of group averages. It ignores non-lighting actions and mixed targets. Run
-buttons and the group selector share a command lock and recheck group membership
-and the enabled preset before sending one request. The selector also checks that
-the chosen label still maps to the same automation. Only panel observations
-change the displayed selection. The integration leaves schedules unchanged.
+buttons, the group selector and light effects share a command lock and recheck
+group membership and the enabled preset before sending one request. Effects
+and the selector verify that the chosen label still maps to the same
+automation. Only panel observations change the displayed selection. The
+integration leaves schedules unchanged.
 
 | Capability | Home Assistant | HomeKit Bridge |
 | --- | --- | --- |
 | Panel power and brightness | `LightEntity` (brightness) | Lightbulb |
-| Connect group | `LightEntity` (brightness) | Lightbulb |
+| Connect group | `LightEntity` (brightness and effects) | Dimmable light |
 | Dimmer connectivity | `BinarySensorEntity` | Exclude |
 | Run a Connect automation | `ButtonEntity` | Momentary switch |
 | Lighting preset | `SelectEntity` | Exclude for one group tile |
 
 The integration does not expose schedule switches or independent dimmer
 loads. Dimmer connectivity alone cannot identify individual button presses.
+
+### Apple Home preset controls
+
+The [bridge accessory mapping](https://github.com/home-assistant/core/blob/dev/homeassistant/components/homekit/accessories.py)
+creates separate accessories for lights and selectors. Its
+[light service](https://github.com/home-assistant/core/blob/dev/homeassistant/components/homekit/type_lights.py)
+does not map effects. The selector creates one outlet service per option.
+[Apple supports multiple services per accessory](https://developer.apple.com/documentation/homekit/hmservice),
+but the Home app controls their presentation. A custom bridge could test a
+light with additional switches. It would need its own pairing and a live iOS
+test to establish how the controls appear. The existing bridge remains the
+only HomeKit path in this integration.
 
 ## Control acceptance criteria
 

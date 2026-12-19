@@ -342,6 +342,93 @@ async def test_group_preset_selector(hass: HomeAssistant, automation_inventory, 
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_group_light_effects(hass: HomeAssistant, automation_inventory, socket_listener):
+    """Effects run one exact preset and follow observed panel state only."""
+    fixtures = Path(__file__).parents[1] / "fixtures"
+    devices = json.loads((fixtures / "connect_inventory.json").read_text(encoding="utf-8"))["data"]
+    devices.append(dict(deepcopy(devices[0]), id="panel-2"))
+    records = json.loads((fixtures / "automations.json").read_text(encoding="utf-8"))["data"]
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id=DATA["host"])
+    entry.add_to_hass(hass)
+    with (
+        patch(GET_DEVICES, return_value=devices),
+        patch.object(ConnectClient, "run_automation") as run,
+        patch.object(ConnectClient, "set_panel") as send,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        group = er.async_get(hass).async_get_entity_id(
+            "light", DOMAIN, f"{entry.entry_id}_group:group-1_light"
+        )
+
+        def attrs():
+            return hass.states.get(group).attributes
+
+        async def turn_on(**kwargs):
+            await hass.services.async_call(
+                "light", "turn_on", {"entity_id": group, **kwargs}, blocking=True
+            )
+
+        assert "effect_list" not in attrs()
+        automation_inventory.return_value = records
+        await entry.runtime_data.automations.async_refresh()
+        assert attrs()["effect_list"] == ["Evening", "Reading"]
+        assert attrs()["effect"] == "Reading"
+        for light in hass.states.async_entity_ids("light"):
+            if light != group:
+                assert "effect_list" not in hass.states.get(light).attributes
+        await turn_on(effect="Evening", brightness=120)
+        run.assert_awaited_once_with("preset-c")
+        assert attrs()["effect"] == "Reading"
+        run.reset_mock()
+        update = socket_listener.await_args.args[0]
+        update("panel-1", True, 20)
+        assert attrs()["effect"] is None
+        update("panel-2", True, 25)
+        assert attrs()["effect"] == "Evening"
+        devices[-1]["online"] = False
+        await entry.runtime_data.async_refresh()
+        assert attrs()["effect"] is None
+        with pytest.raises(HomeAssistantError, match="unavailable"):
+            await turn_on(effect="Reading")
+        devices[-1]["online"] = True
+        await entry.runtime_data.async_refresh()
+        records.append(dict(records[2], id="preset-d", name="Duplicate"))
+        records[1]["enabled"] = True
+        await entry.runtime_data.automations.async_refresh()
+        assert attrs()["effect"] is None
+        assert attrs()["effect_list"] == ["Duplicate", "Evening", "Lights out", "Reading"]
+        await turn_on(effect="Lights out")
+        run.assert_awaited_once_with("preset-b")
+        run.reset_mock()
+        update("panel-1", False, 20)
+        update("panel-2", False, 25)
+        assert hass.states.get(group).state == "off"
+        assert attrs()["effect"] is None
+        assert "Lights out" in attrs()["effect_list"]
+        await turn_on(effect="Reading")
+        run.assert_awaited_once_with("preset-a")
+        run.reset_mock()
+        update("panel-1", True, 42)
+        update("panel-2", True, 42)
+        assert attrs()["effect"] == "Reading"
+        records[2]["enabled"] = False
+        with pytest.raises(HomeAssistantError, match="Preset changed"):
+            await turn_on(effect="Evening")
+        with pytest.raises(HomeAssistantError, match="Preset unavailable"):
+            await turn_on(effect="Custom")
+        automation_inventory.side_effect = ConnectPermissionError("denied")
+        await entry.runtime_data.automations.async_refresh()
+        assert attrs()["effect_list"] == []
+        with pytest.raises(HomeAssistantError, match="Preset unavailable"):
+            await turn_on(effect="Reading")
+        run.assert_not_awaited()
+        send.assert_not_awaited()
+        await turn_on(brightness=128)
+        assert send.await_count == 2
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_run_preset(hass: HomeAssistant, automation_inventory):
     fixtures = Path(__file__).parents[1] / "fixtures"
     devices = json.loads((fixtures / "connect_inventory.json").read_text(encoding="utf-8"))["data"]
@@ -360,6 +447,7 @@ async def test_run_preset(hass: HomeAssistant, automation_inventory):
         key = f"{entry.entry_id}_group:group-1"
         group = registry.async_get_entity_id("light", DOMAIN, key + "_light")
         button = registry.async_get_entity_id("button", DOMAIN, key + "_run:preset-a")
+        assert hass.states.get(group).attributes["effect_list"] == ["Evening", "Reading"]
         assert registry.async_get(button).device_id == registry.async_get(group).device_id
         assert "Run Reading" in hass.states.get(button).attributes["friendly_name"]
         assert len(hass.states.async_entity_ids("button")) == 2
