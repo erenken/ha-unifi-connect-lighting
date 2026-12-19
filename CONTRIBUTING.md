@@ -74,4 +74,4 @@ Use synthetic or manually sanitized fixtures. Never commit credentials, cookies,
 
 ## Release process
 
-Preview the proposed tag with `python -m scripts.versioning`. Follow the [release guide](docs/releases.md) for automatic PR preparation, hardware verification and approved publication.
+After a successful main push build, fetch the latest tags and main branch with `git fetch origin main --tags`. Use GitHub CLI and `python -m scripts.versioning` to preview the GitVersion tag. Follow the [release guide](docs/releases.md) for automatic PR preparation, hardware verification and approved publication.

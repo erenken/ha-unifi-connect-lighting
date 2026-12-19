@@ -8,13 +8,14 @@ import shutil
 import subprocess
 from datetime import date
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from scripts.build import COMPONENT, ROOT, VERSION, build, package_version, release_notes
+from scripts.release_build import download, verify
 
 MANIFEST = COMPONENT / "manifest.json"
 CHANGELOG = ROOT / "CHANGELOG.md"
 CHANNELS = ("alpha", "beta", "rc", "stable")
-BUMPS = ("major", "minor", "patch")
 
 
 def version_key(version: str) -> tuple[int, ...]:
@@ -29,35 +30,24 @@ def latest_version(tags: list[str]) -> str | None:
     return max(versions, key=version_key, default=None)
 
 
-def next_version(current: str, latest: str | None, bump=None, channel=None) -> str:
-    """Keep a staged target, advance the current channel, or start a new cycle."""
-    *base, stage, number = version_key(current)
-    if latest and version_key(latest) > version_key(current):
-        raise ValueError("Manifest is behind the latest tag. Update your branch first.")
-    if latest == current and CHANNELS[stage] == "stable" and not bump:
-        bump = "patch"
-    if bump:
-        index = BUMPS.index(bump)
-        base[index] += 1
-        base[index + 1 :] = [0] * (2 - index)
-        stage, number = 0, 1
-    elif latest == current:
-        number += 1
-    if channel:
-        target = CHANNELS.index(channel)
-        if target < stage:
-            raise ValueError("Changing to an earlier stage requires a new version base")
-        if target > stage:
-            stage, number = target, 1
-    result = ".".join(map(str, base))
-    if CHANNELS[stage] != "stable":
-        result += f"-{CHANNELS[stage]}.{number}"
-    return result
+def next_version(base: str, latest: str | None, channel: str = "stable") -> str:
+    """GitVersion selects the base. Number only explicitly requested prereleases."""
+    if "-" in package_version(base):
+        raise ValueError("Expected a stable GitVersion base")
+    version = base
+    if channel != "stable":
+        prefix = f"{base}-{channel}."
+        number = int(latest.removeprefix(prefix)) + 1 if latest and latest.startswith(prefix) else 1
+        version = prefix + str(number)
+    if latest and version_key(version) <= version_key(latest):
+        raise ValueError("Select a newer channel or advance the GitVersion base")
+    return version
 
 
-def prepare(manifest: str, log: str, latest: str | None, today: date, bump=None, channel=None):
+def prepare(manifest: str, log: str, version: str, today: date):
     current = json.loads(manifest)["version"]
-    version = next_version(current, latest, bump, channel)
+    if version_key(version) < version_key(current):
+        raise ValueError("Cannot downgrade a staged manifest")
     heading = re.search(r"^## (.*)$", log, re.MULTILINE)
     if not heading or heading[1] not in ("Unreleased", f"{current} — Unreleased"):
         raise ValueError("Add a single ## Unreleased section with notes above previous releases")
@@ -96,7 +86,7 @@ def github_cli() -> str:
         installed = Path(os.environ["ProgramFiles"]) / "GitHub CLI" / "gh.exe"
         if installed.is_file():
             return str(installed)
-    raise ValueError("Install GitHub CLI and run gh auth login before using --pr")
+    raise ValueError("Install GitHub CLI and run gh auth login to read the main build")
 
 
 def main() -> None:
@@ -111,35 +101,48 @@ def main() -> None:
     mode.add_argument(
         "--check", action="store_true", help="Print the validated tag for publication"
     )
+    mode.add_argument(
+        "--resolve", action="store_true", help="Resolve the tested main artifact in Actions"
+    )
     parser.add_argument("--channel", choices=CHANNELS)
-    parser.add_argument("--bump", choices=BUMPS)
     args = parser.parse_args()
-    if args.check and (args.channel or args.bump):
-        parser.error("--check only validates the reviewed version")
+    if (args.check or args.resolve) and args.channel:
+        parser.error("Publication uses the reviewed channel")
     if args.pr:
         if git("status", "--porcelain"):
             parser.error("--pr requires a clean checkout")
         git("fetch", "origin", "main", "--tags")
         if git("rev-parse", "HEAD") != git("rev-parse", "origin/main"):
             parser.error("Start --pr from the latest origin/main commit")
-        gh = github_cli()
-        subprocess.run([gh, "api", "user", "--jq", ".login"], check=True)
     if args.apply and not git("branch", "--show-current").startswith("work/"):
         parser.error("--apply requires a work/* branch")
 
     latest = latest_version(git("tag", "--list", "v*").splitlines())
     manifest = MANIFEST.read_text(encoding="utf-8")
+    current = json.loads(manifest)["version"]
     log = CHANGELOG.read_text(encoding="utf-8")
-    if args.check:
-        print(checked_tag(json.loads(manifest)["version"], log, latest))
+    if args.check or args.resolve:
+        tag = checked_tag(current, log, latest)
+        if args.resolve:
+            output = ROOT / "dist"
+            run = download(github_cli(), git("rev-parse", "HEAD"), output)
+            verify(output, current, log)
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+                print(f"run={run}", file=stream)
+                print(f"tag={tag}", file=stream)
+        print(tag)
         return
 
-    current = json.loads(manifest)["version"]
-    tag = "v" + next_version(current, latest, args.bump, args.channel)
+    gh = github_cli()
+    with TemporaryDirectory() as folder:
+        download(gh, git("rev-parse", "origin/main"), Path(folder))
+        base = (Path(folder) / "gitversion.txt").read_text(encoding="utf-8").strip()
+    version = next_version(base, latest, args.channel or "stable")
+    tag = "v" + version
     print(f"Latest local tag: {'v' + latest if latest else 'none'} | Proposed: {tag}")
     if not (args.apply or args.pr):
         return
-    _, manifest, log = prepare(manifest, log, latest, date.today(), args.bump, args.channel)
+    _, manifest, log = prepare(manifest, log, version, date.today())
     branch = f"work/release-{tag}"
     if args.pr:
         git("switch", "-c", branch)
@@ -173,5 +176,5 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except ValueError as error:
+    except (ValueError, FileNotFoundError) as error:
         raise SystemExit(str(error)) from error
