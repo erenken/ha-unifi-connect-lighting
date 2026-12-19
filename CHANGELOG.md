@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-alpha.2 — 2026-12-19
 
 - Add a Run button to the group device for each enabled Connect preset targeting exactly its supported panels. The request was verified through capture replay. Live button testing is pending.
 
