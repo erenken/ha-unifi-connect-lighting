@@ -52,7 +52,7 @@ From the repository root, run `python3 -m venv .venv` once, then `source .venv/b
 ## Workflow
 
 1. Update `main` and create a branch, e.g. `git switch -c work/ule-dimming`.
-2. Make changes and update tests, documentation and changelog.
+2. Make changes and update tests and documentation. Add release notes under `## Unreleased` at the top of `CHANGELOG.md`. Create the heading if needed. The release tool fills in the version and date.
 3. Run the lint, formatting, unit test and build commands above or follow [Build and Test](README.md#build-and-test).
 4. Push the branch and open a PR targeting `main`. Discuss protocol evidence and the test plan.
 5. Review the **PR checks** result before merging. No automatic merge or release is configured.
@@ -74,4 +74,4 @@ Use synthetic or manually sanitized fixtures. Never commit credentials, cookies,
 
 ## Release process
 
-Prepare version changes in a PR. Follow the [release guide](docs/releases.md) for version selection, environment protection, hardware verification and manual publication.
+Preview the proposed tag with `python -m scripts.versioning`. Follow the [release guide](docs/releases.md) for automatic PR preparation, hardware verification and approved publication.

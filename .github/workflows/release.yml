@@ -3,10 +3,6 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: Exact reviewed tag including v
-        required: true
-        type: string
       approved:
         description: I approve publication and have verified all claimed hardware support
         required: true
@@ -21,14 +17,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: Resolve reviewed release
+    if: github.ref == 'refs/heads/main' && inputs.approved
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+      - id: version
+        run: |
+          set -euo pipefail
+          tag=$(python -m scripts.versioning --check)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "### Reviewed release $tag" >> "$GITHUB_STEP_SUMMARY"
+
   validate:
-    if: github.ref == 'refs/heads/main' && inputs.approved && inputs.tag != ''
+    needs: version
     uses: ./.github/workflows/build-tests.yml
     with:
-      release_tag: ${{ inputs.tag }}
+      release_tag: ${{ needs.version.outputs.tag }}
 
   publish:
-    needs: validate
+    name: Publish ${{ needs.version.outputs.tag }}
+    needs: [version, validate]
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -37,7 +55,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ inputs.tag }}
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
       - name: Retrieve tested package and changelog
         run: |

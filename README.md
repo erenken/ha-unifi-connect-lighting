@@ -4,7 +4,7 @@
 
 A local [Home Assistant](https://www.home-assistant.io/) custom integration for [UniFi Connect](https://ui.com/) LED lighting, dimmer switches and automations. Designed to expose native Home Assistant entities that can also be selected in [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/).
 
-> **Development status — 0.1.0-alpha.1.** Live testing with Connect 3.24.33 confirmed local HTTPS login, ULED-AC discovery, switching and power readings. Group lights, individual ULED-AC lights and supported power sensors are enabled by default.
+> **Development status — preview.** Live testing with Connect 3.24.33 confirmed local HTTPS login, ULED-AC discovery, switching and power readings. Group lights, individual ULED-AC lights and supported power sensors are enabled by default. See the [changelog](CHANGELOG.md) for versions.
 
 ## Requirements
 
