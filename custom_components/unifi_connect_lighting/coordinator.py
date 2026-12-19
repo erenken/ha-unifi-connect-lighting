@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import AuthenticationError, ConnectClient, ConnectError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
 from .models import LightingGroup, is_ac_panel, lighting_groups, panel_state
+from .presets import Automation, discover
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,6 +27,26 @@ def _apply_state(device: dict, on: bool, level: int) -> None:
     if not isinstance(shadow, dict):
         shadow = device["shadow"] = {}
     shadow.update(o=on, v=level)
+
+
+class AutomationCoordinator(DataUpdateCoordinator[dict[str, Automation]]):
+    """Keep optional automation permissions and failures independent of lights."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: ConnectClient) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN} automations",
+            update_interval=timedelta(minutes=5),
+        )
+        self.client = client
+
+    async def _async_update_data(self) -> dict[str, Automation]:
+        try:
+            return discover(await self.client.get_automations())
+        except ConnectError as err:
+            raise UpdateFailed(str(err)) from err
 
 
 class ConnectCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
@@ -40,6 +61,7 @@ class ConnectCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
             update_interval=timedelta(seconds=DEFAULT_SCAN_INTERVAL),
         )
         self.client = client
+        self.automations = AutomationCoordinator(hass, entry, client)
         self.groups: dict[str, LightingGroup] = {}
         # A panel can receive commands directly or through several groups.
         self.command_lock = asyncio.Lock()

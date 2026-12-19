@@ -92,6 +92,21 @@ class TestClient(unittest.IsolatedAsyncioTestCase):
         self.session.post.return_value = response(headers={"x-csrf-token": "fake-csrf"})
         self.session.get.return_value = response(payload={"data": self.sample})
 
+    async def test_automation_discovery(self):
+        fixture = Path(__file__).parents[1] / "fixtures" / "automations.json"
+        payload = json.loads(fixture.read_text(encoding="utf-8"))
+        self.session.get.return_value = response(payload=payload)
+        self.assertEqual(await self.client.get_automations(), payload["data"])
+        args = self.session.get.call_args
+        self.assertEqual(args.args[0], "https://192.0.2.1/proxy/connect/api/v2/automation")
+        self.assertFalse(args.kwargs["allow_redirects"])
+        self.session.post.assert_called_once()
+        self.session.patch.assert_not_called()
+        for bad in (None, {"data": [None]}, {"data": [], "total": 2}, {"err": "bad", "data": []}):
+            self.session.get.return_value = response(payload=bad)
+            with self.assertRaises(ConnectError):
+                await self.client.get_automations()
+
     async def test_panel_commands(self):
         self.session.patch.return_value = response(payload={"err": None, "data": "OK"})
         for name, identifier, level in (

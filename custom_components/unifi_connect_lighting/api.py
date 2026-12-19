@@ -236,6 +236,20 @@ class ConnectClient:
         payload = await self._request(DEVICES_PATH, params={"shadow": "true"}, label="devices")
         return extract_devices(payload)
 
+    async def get_automations(self) -> list[dict[str, Any]]:
+        """Fetch the singular Connect automation endpoint without executing actions."""
+        payload = await self._request("/proxy/connect/api/v2/automation", label="automations")
+        if not isinstance(payload, dict) or payload.get("err"):
+            raise ConnectError("Connect reported an automation inventory error")
+        records = payload.get("data")
+        if (
+            not isinstance(records, list)
+            or not all(isinstance(record, dict) for record in records)
+            or payload.get("total", len(records)) != len(records)
+        ):
+            raise ConnectError("Invalid or incomplete automation inventory")
+        return records
+
     async def set_panel(self, device: dict, action: str, level: int | None = None) -> None:
         actions = panel_actions(device)
         if action not in actions or device.get("online") is not True:

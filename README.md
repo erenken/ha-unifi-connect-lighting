@@ -23,8 +23,8 @@ A local [Home Assistant](https://www.home-assistant.io/) custom integration for 
 | PoE LED panel | ULED-AT / `light` | Candidate discovery; untested | Dimmable light |
 | AC dimmer | UDIM-AC / connectivity `binary_sensor` | Read-only connectivity, button events pending | Programmable switch if events are available |
 | PoE dimmer | UDIM-AT / device triggers | Candidate discovery; untested | Programmable switch |
-| Connect automation | `button` for Run; `switch` for enable/disable if supported | List endpoint observed, controls pending | Switch accessory for each supported action |
-| Discovery diagnostics | `sensor` | Implemented (candidate counts only) | Exclude from bridge |
+| Connect automation | Inventory and group preset sensors | Read-only discovery, pending live validation | Exclude from bridge |
+| Discovery diagnostics | `sensor` | Panel, dimmer and automation counts | Exclude from bridge |
 
 Offline replay of a Connect 3.24.33 inventory capture recognized ULED-AC and UDIM-AC records by product name and excluded displays. See [observed API responses](docs/api-discovery.md#observed-in-connect-32433).
 
@@ -59,7 +59,7 @@ HTTP exposes credentials and session data in cleartext. Disabling certificate ve
 
 If the console redirects HTTP to HTTPS, enter its bare IP address or an explicit `https://` address. Unchecking certificate verification does not enable HTTPS for an `http://` address. A redirect can fail during login before the integration requests the device list.
 
-Home Assistant creates two diagnostic inventory-count sensors. If the counts are unexpected, compare the integration's diagnostics with the Connect UI. See [API discovery](docs/api-discovery.md).
+Home Assistant creates diagnostic sensors for panel, dimmer and automation counts. If the counts are unexpected, compare the integration's diagnostics with the Connect UI. See [API discovery](docs/api-discovery.md).
 
 ### Connect lighting groups
 
@@ -68,6 +68,16 @@ Each Connect group with at least one directly assigned ULED-AC panel advertising
 Group lights work independently of the individual light entities. Disabling an individual entity does not remove the panel from the group. To prevent group control, disable the group light or change membership in Connect.
 
 The group is on when any available member is on. Brightness averages the lit panels. Commands run sequentially on available panels, so lights may change slightly apart. If a command fails, the sequence stops and the integration reads back the current state. Groups with no available members become unavailable.
+
+### Automation discovery and presets
+
+The **UniFi Connect lighting automations discovered** sensor lists automation names and enabled flags in its attributes. These names are visible in Home Assistant. Downloadable diagnostics include only the automation count. The list refreshes every five minutes. If Connect denies access, the lights remain available.
+
+The **Matching preset** sensor appears on groups with a panel-only automation targeting exactly the supported panels in the group. Its attributes list the matching group's presets. It compares each panel's power state and requested brightness, including settings from disabled schedules. A match describes the lights now and cannot tell you which schedule ran.
+
+Expect **Custom** for other settings, **Multiple matches** for ambiguous settings and **Unknown** when a panel is offline. The sensor becomes unavailable if the group no longer has eligible presets or the automation request fails.
+
+To test, run a known lighting preset in Connect and watch the group sensor in Home Assistant. Change the brightness with the physical dimmer and check the match again. Keep just the group light in HomeKit Bridge. Discovery does not run automations or change schedules.
 
 ### UDIM-AC wall dimmer
 

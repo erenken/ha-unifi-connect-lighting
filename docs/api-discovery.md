@@ -9,7 +9,9 @@ The local HTTPS web UI returned HTTP 200 for these inventory requests. Each resp
 | `/proxy/connect/api/v2/devices?shadow=true` | Adopted device records, product type, shadow and feature flags |
 | `/proxy/connect/api/v2/devices/types` | Product catalog and supported action names |
 | `/proxy/connect/api/v2/groups` | Group hierarchy, children and supported actions |
-| `/proxy/connect/api/v2/automation` | Automation records including `enabled`, `events.schedules` and `actions.devices` |
+| `/proxy/connect/api/v2/automation` | Automation records including `enabled`, `events.schedules` and `actions.devices`. The integration reads names, enabled flags and panel actions. |
+
+Offline replay of two Connect 3.24.33 captures found three automations targeting exactly the two panels in one group. Discovery accepts the observed panel power and brightness fields and excludes mixed actions from preset matching. Live Home Assistant discovery and the result of a manual Run request still need confirmation.
 
 ### WebSocket synchronization
 

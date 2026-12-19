@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Discover Connect automations and show their names and enabled states in Home Assistant.
+- Show the current matching preset for each eligible lighting group using per-panel power and brightness. Automation discovery is read-only and independent of light availability.
 - Verified installation of `v0.1.0-alpha.1` through HACS as a custom repository.
 - Show the latest GitHub version in the README, including prereleases.
 - Calculate versions with GitVersion and reuse the tested main build for approved releases.
