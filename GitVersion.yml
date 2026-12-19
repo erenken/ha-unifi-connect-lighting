@@ -1,7 +1,4 @@
 workflow: GitHubFlow/v1
-# Advance beyond the unfinished 0.1.0 prerelease cycle for automation discovery.
-# Remove this floor after the first 0.2.0 tag reaches main.
-next-version: v0.2.0
 tag-prefix: 'v'
 branches:
   main:

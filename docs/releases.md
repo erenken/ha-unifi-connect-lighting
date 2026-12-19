@@ -15,7 +15,7 @@ Python tools may display prereleases as `0.1.0a1`, `0.1.0b1` and `0.1.0rc1`. Use
 
 ## Automatic release preparation
 
-The first automation builds use a temporary `next-version: v0.2.0` in GitVersion.yml. GitVersion otherwise continues the existing `0.1.0-alpha` series even with a minor increment. Remove the override after the first 0.2.0-series tag on main. Preview numbers are independent of published prerelease numbers.
+Preview numbers are independent of published prerelease numbers. GitVersion uses the existing `v0.2.0-alpha.1` tag to track the automation release cycle.
 
 Add user-facing notes under a single `## Unreleased` heading at the top of `CHANGELOG.md` as changes land. Leave the manifest version alone. Before preparing a release, review the hardware claims and note tested firmware, limitations and any migration steps.
 
