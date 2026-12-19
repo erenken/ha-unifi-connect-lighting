@@ -1,54 +1,72 @@
 # Releases
 
-## Version policy
+## Which action publishes a version?
 
-GitVersion reads the Git history and [branch rules](../GitVersion.yml) in CI. The reviewed `custom_components/unifi_connect_lighting/manifest.json` must match the calculated release before publication. Use a SemVer subset accepted by Python version parsers and Home Assistant. Keep the spelling identical in the manifest, changelog and ZIP filename. Only the Git tag adds a lowercase `v`.
+| Event | Result |
+| --- | --- |
+| Push to `work/*` | Untested ZIP in Actions. No tag or GitHub release. |
+| Open or update a PR into `main` | Required **PR checks** and ZIP packaging. |
+| Run **Build and Test** manually | Full validation and a ZIP artifact. |
+| Merge a PR into protected `main` | Publish automatically after validation. |
 
-| Stage | Manifest example | GitHub |
-|---|---|---|
-| Alpha | `0.1.0-alpha.1` | Prerelease |
-| Beta | `0.1.0-beta.1` | Prerelease |
-| Release candidate | `0.1.0-rc.1` | Prerelease |
-| Stable | `0.1.0` | Release |
+Every merge counts, including documentation and workflow changes. Review the
+user-facing notes, tested firmware and hardware claims before merging. Keep
+unverified support clearly marked. A direct push without a corresponding merged
+PR fails the release source check.
 
-Python tools may display prereleases as `0.1.0a1`, `0.1.0b1` and `0.1.0rc1`. Use patch increments for fixes and minor increments for features. Document breaking changes and bump the minor version during 0.x, then the major version from 1.0 onward.
+## Repository settings
 
-## Automatic release preparation
+1. Keep the [main ruleset](../CONTRIBUTING.md#recommended-repository-rule)
+   active with up-to-date branches and **PR checks** required from GitHub
+   Actions. Protect `v*` tags against updates and deletion.
+2. In **Settings → Environments → release**, keep deployments restricted to the
+   `main` branch. The PR merge authorizes publication. A separate reviewer
+   gate would pause the publish job for approval.
+3. Restrict the work branch environment named in
+   [release.yml](../.github/workflows/release.yml) to trusted `work/*` branches.
+   Add patterns for deeper paths as needed.
+4. Check that Actions can create tags and releases using the publish job's
+   repository token. The validation jobs have read access only.
 
-Preview numbers are independent of published prerelease numbers. GitVersion uses the existing `v0.2.0-alpha.1` tag to track the automation release cycle.
+## Versioning and HACS
 
-Add user-facing notes under a single `## Unreleased` heading at the top of `CHANGELOG.md` as changes land. Leave the manifest version alone. Before preparing a release, review the hardware claims and note tested firmware, limitations and any migration steps.
+Starting from v0.2.0, GitVersion.Tool 6.8.2 calculates the next
+numeric version using [GitVersion.yml](../GitVersion.yml). The default increment
+is patch. Include `+semver: minor` or `+semver: major` in commit messages
+reaching main to request a larger bump. Only tags have the lowercase `v` prefix.
 
-On each push to `work/*`, GitVersion calculates an alpha version. On `main`, it calculates a stable version with patch increments by default. Use `+semver: minor` or `+semver: major` in a commit message that reaches main to request a larger bump. Check the result in the **Build and Test** summary. A work branch version is a preview and does not determine the released version. PR merge checks and manual test runs produce temporary alpha ZIPs numbered by the workflow run.
+The release workflow calls **Build and Test**. For a two-parent merge, it checks
+the successful PR run for the second parent and compares the tested Git tree
+recorded in the artifact name with the merged tree. The ZIP is built from the
+current source. Different files, missing evidence, squash merges and rebases
+trigger the full suite.
 
-After changes land on main, wait for the **Build and Test** push run to succeed. Use GitHub CLI with access to Actions artifacts. GitVersion runs on the CI runner, so you can use the existing Python environment on Windows.
+The workflow stages the version and dated notes in a clean checkout. It checks
+the ZIP against the staged component. The publisher creates a commit with only
+the manifest and changelog changes and pushes **only the tag**. Its parent is
+the validated commit. Neither branch receives a version commit. HACS reads the
+tagged component directly, so keep `zip_release` disabled. A checkout of main
+retains the source manifest and notes. Install from the tag for the exact
+release version.
 
-```powershell
-git fetch origin main --tags
-python -m scripts.versioning
-```
+For subsequent versions, GitVersion runs in a disposable clone with a local
+reference for the last stable version on its tested source parent. This keeps
+release metadata off the main branch. The dated stable changelog carries
+forward the last stable tag's history and adds new bullets since its source.
+With no new bullets the commit subject is used. GitHub also generates release
+notes.
 
-The preview downloads the successful build for your local `origin/main` and reads its calculated version. The same command is available from **Terminal → Run Task → Preview next release version**. For a main build of `0.2.0`, the default proposal is `v0.2.0`. To prepare a GitHub prerelease, add `--channel alpha`, `--channel beta` or `--channel rc`. The helper increments the number within that channel and rejects regressions.
+## Checking the next version and recovering a failed release
 
-Choose one preparation mode and use the same channel option, if any.
+Fetch current tags with `git fetch origin main --tags`. Run
+`python -m scripts.versioning` on a new commit to see the proposed tag. Once a
+stable tag exists, install the pinned tool with
+`dotnet tool install --global GitVersion.Tool --version 6.8.2` or supply
+`--gitversion PATH`. Checking the version leaves your working tree and GitHub
+releases unchanged.
 
-- **Open a PR** — From a clean checkout at the latest main commit, run `python -m scripts.versioning --pr`. It fetches tags, creates a work branch, updates the manifest and changelog, builds a ZIP, pushes the branch and opens the PR.
-- **Prepare files locally** — On a current `work/*` branch, run `python -m scripts.versioning --apply`. It reads the same GitHub artifact, updates the files and builds the ZIP without pushing. Submit the changes through a PR.
-
-Both modes leave merging, tagging and publication for later. The changelog records the preparation date. Adjust it during review if needed.
-
-## One-time GitHub setup
-
-- Apply the [main branch rules](../CONTRIBUTING.md#recommended-repository-rule). Require **PR checks** from GitHub Actions.
-- Create a `release` environment restricted to the `main` branch. Set required reviewers to the maintainers. For a solo maintainer, allow self-review. Without an environment reviewer rule, manual dispatch and the approval checkbox are the only human gate.
-- Protect `v*` tags against updates and deletion. Allow the release workflow to create new tags.
-
-## Publish a reviewed version
-
-1. Prepare the version as above. Run `python -m scripts.versioning --check` to verify that the manifest and dated changelog agree and that the proposed tag is newer than all supported local version tags.
-2. Review the PR and merge after the required checks pass. Wait for **Build and Test** on the resulting main commit. Its package job runs after lint, unit and Home Assistant tests.
-3. Choose **Actions → Release → Run workflow**, select `main` and confirm the hardware and publication checkbox. The workflow finds the successful main push for that exact commit and checks the calculated version, dated notes and each file in the ZIP against the reviewed source. If the version changed, prepare an updated PR. If the artifact expired, rerun the original main push build.
-4. Check the resolved tag and build link before approving the protected deployment. Publication verifies the artifact digest and current main commit, rejects duplicate releases and tags, then attaches the tested ZIP and combines changelog and generated notes. If publication fails after tag creation, inspect the tag and draft before recovery. Never move an existing tag.
-5. Verify the release in a clean Home Assistant installation using HACS. Select the published version, restart and confirm the installed manifest matches the tag without `v`. HACS uses the tagged component directory, so keep `zip_release` disabled. For manual installation, extract the ZIP at the configuration root.
-
-See [HACS integration requirements](https://www.hacs.xyz/docs/publish/integration/) and [Home Assistant brand images](https://contributors.home-assistant.io/core/integrations/brands/). The offline repository checks cover the source layout, metadata and local icons. Installation from the custom repository was verified with `v0.1.0-alpha.1`. Check the upgrade path separately on subsequent releases.
+Publication is serialized. A branch that moves before tagging fails the final
+source check. If validation fails, fix the change through the normal PR process.
+If publication fails after creating a tag, inspect its source, draft release and
+artifact before completing the existing release. Never move a published tag.
+Verify the release ZIP and tagged manifest before recommending a HACS upgrade.

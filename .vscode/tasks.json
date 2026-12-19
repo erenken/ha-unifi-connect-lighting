@@ -2,6 +2,17 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Set up Home Assistant imports for Pylance",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "args": [
+        "-m", "pip", "install", "--no-deps", "--no-compile", "--only-binary=:all:",
+        "--upgrade", "--target", "${workspaceFolder}/.venv/ha-analysis",
+        "homeassistant==2026.12.2", "voluptuous==0.16.0"
+      ],
+      "problemMatcher": []
+    },
+    {
       "label": "Unit tests",
       "type": "process",
       "command": "${command:python.interpreterPath}",

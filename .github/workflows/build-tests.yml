@@ -2,20 +2,58 @@ name: Build and Test
 
 on:
   push:
-    branches: ['**']
+    branches: ['work/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_channel:
+        required: true
+        type: string
+    outputs:
+      tag:
+        value: ${{ jobs.build.outputs.tag }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-tests-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: build-tests-${{ inputs.release_channel && github.run_id || github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  reuse:
+    name: Check merged files against PR validation
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.lookup.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(python3 scripts/pr_validation.py)
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [[ -n "$run" ]]; then
+            echo "Same Git tree as [successful PR build](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/$run)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No verified PR tree found. Running full validation." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   unit-tests:
+    needs: reuse
+    if: >-
+      !cancelled() && (github.event_name != 'push' ||
+      (github.ref == 'refs/heads/main' && needs.reuse.outputs.run == ''))
     name: Unit tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
@@ -34,10 +72,17 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m compileall -q custom_components scripts tests/unit
       - run: python -m unittest discover -s tests/unit -v
-      - run: python -m ruff check .
-      - run: python -m ruff format --check .
+      - name: Lint and format
+        if: matrix.python-version == '3.14'
+        run: |
+          python -m ruff check .
+          python -m ruff format --check .
 
   home-assistant:
+    needs: reuse
+    if: >-
+      !cancelled() && (github.event_name != 'push' ||
+      (github.ref == 'refs/heads/main' && needs.reuse.outputs.run == ''))
     name: Home Assistant integration tests
     runs-on: ubuntu-latest
     steps:
@@ -53,10 +98,29 @@ jobs:
       - run: python -m pytest tests/ha -q
 
   build:
-    name: Build integration ZIP
-    needs: [unit-tests, home-assistant]
+    # Only a PR can report the required check. A skipped test must never satisfy it.
+    name: ${{ github.event_name == 'pull_request' && 'PR checks' || 'Build integration ZIP' }}
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
+    needs: [reuse, unit-tests, home-assistant]
+    if: always()
     runs-on: ubuntu-latest
     steps:
+      - name: Require validation before packaging
+        env:
+          VERIFIED_RUN: ${{ needs.reuse.outputs.run }}
+          LOOKUP: ${{ needs.reuse.result }}
+          UNIT: ${{ needs.unit-tests.result }}
+          HA: ${{ needs.home-assistant.result }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/work/* ]]; then
+            echo "Untested work branch preview" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$LOOKUP" == success && -n "$VERIFIED_RUN" ]]; then
+            echo "PR validation run $VERIFIED_RUN covers this tree" >> "$GITHUB_STEP_SUMMARY"
+          else
+            test "$UNIT" = success
+            test "$HA" = success
+          fi
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
@@ -64,37 +128,32 @@ jobs:
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
-      - name: Calculate branch version and package integration
+      - name: Calculate version and package integration
+        id: package
         env:
-          SOURCE: ${{ github.ref_name }}
+          CHANNEL: ${{ inputs.release_channel }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == push && ("$SOURCE" == main || "$SOURCE" == work/*) ]]; then
+          if [[ -n "$CHANNEL" || "$GITHUB_EVENT_NAME" == push ]]; then
             dotnet tool install GitVersion.Tool --version 6.8.2 --tool-path "$RUNNER_TEMP/gitversion"
-            version=$("$RUNNER_TEMP/gitversion/dotnet-gitversion" /config GitVersion.yml /showvariable SemVer /nofetch)
-            python -m scripts.release_build "$SOURCE" "$version"
-            echo "GitVersion calculated **$version**" >> "$GITHUB_STEP_SUMMARY"
+            tool="$RUNNER_TEMP/gitversion/dotnet-gitversion"
+            if [[ -n "$CHANNEL" ]]; then
+              python -m scripts.release_build --channel "$CHANNEL" --gitversion "$tool"
+            else
+              version=$(python -m scripts.versioning --channel stable --gitversion "$tool")
+              python -m scripts.build --alpha-base "${version#v}" --preview "$GITHUB_RUN_NUMBER"
+            fi
           else
             python scripts/build.py --preview "$GITHUB_RUN_NUMBER"
           fi
+      - id: tree
+        if: github.event_name == 'pull_request'
+        run: echo "hash=$(git rev-parse "${GITHUB_SHA}^{tree}")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: unifi-connect-lighting-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || 'preview' }}
+          name: >-
+            ${{ github.event_name == 'pull_request' && format('pr-verified-{0}', steps.tree.outputs.hash) ||
+            inputs.release_channel && 'release-package' ||
+            'unifi-connect-lighting-preview' }}
           path: dist/
           if-no-files-found: error
-
-  pr-checks:
-    name: PR checks
-    if: always()
-    needs: [unit-tests, home-assistant, build]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require all test and build jobs
-        env:
-          UNIT: ${{ needs.unit-tests.result }}
-          HA: ${{ needs.home-assistant.result }}
-          BUILD: ${{ needs.build.result }}
-        run: |
-          test "$UNIT" = success
-          test "$HA" = success
-          test "$BUILD" = success

@@ -1,92 +1,117 @@
 name: Release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
-      approved:
-        description: I approve publication and have verified all claimed hardware support
+      channel:
+        description: Prerelease channel (select a work/* branch above)
         required: true
-        default: false
+        type: choice
+        options: [alpha, beta, rc]
+        default: alpha
+      approved:
+        description: Publish this work branch as a prerelease after validation
+        required: true
         type: boolean
+        default: false
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: release-main
+  group: connect-publication
   cancel-in-progress: false
 
 jobs:
-  version:
-    name: Resolve reviewed release
-    if: github.ref == 'refs/heads/main' && inputs.approved
+  authorize:
+    name: Check release source
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      tag: ${{ steps.version.outputs.tag }}
-      run: ${{ steps.version.outputs.run }}
-      digest: ${{ steps.digest.outputs.digest }}
+      channel: ${{ steps.source.outputs.channel }}
     steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@v7.1.0
-        with:
-          python-version: '3.14'
-      - id: version
+      - id: source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -m scripts.versioning --resolve
-      - id: digest
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-          BUILD_RUN: ${{ steps.version.outputs.run }}
+          CHANNEL: ${{ inputs.channel }}
+          APPROVED: ${{ inputs.approved }}
         run: |
           set -euo pipefail
-          cd dist
-          digest=$(sha256sum "unifi_connect_lighting-${TAG#v}.zip" notes.md gitversion.txt | sha256sum)
-          echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
-          echo "### $TAG from [Build and Test](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/$BUILD_RUN) at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+              --jq '.[] | select(.base.ref == "main" and .merged_at != null) | .merge_commit_sha' \
+              | grep -Fx "$GITHUB_SHA"
+            echo "channel=stable" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/work/* && "$APPROVED" == true && "$CHANNEL" =~ ^(alpha|beta|rc)$ ]]; then
+            echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Manual publication requires an approved prerelease on a work/* branch."
+            exit 1
+          fi
+
+  validate:
+    needs: authorize
+    uses: ./.github/workflows/build-tests.yml
+    with:
+      release_channel: ${{ needs.authorize.outputs.channel }}
 
   publish:
-    name: Publish ${{ needs.version.outputs.tag }}
-    needs: version
+    name: Publish ${{ needs.validate.outputs.tag }}
+    needs: [authorize, validate]
     runs-on: ubuntu-latest
-    environment: release
+    environment: ${{ github.event_name == 'push' && 'release' || 'prerelease' }}
     permissions:
       actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ needs.version.outputs.tag }}
+      TAG: ${{ needs.validate.outputs.tag }}
+      CHANNEL: ${{ needs.authorize.outputs.channel }}
     steps:
-      - name: Retrieve tested package and changelog
-        env:
-          BUILD_RUN: ${{ needs.version.outputs.run }}
-          EXPECTED: ${{ needs.version.outputs.digest }}
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify package and prepare the HACS source commit
         run: |
           set -euo pipefail
-          gh run download "$BUILD_RUN" -n unifi-connect-lighting-main -D dist
-          cd dist
-          digest=$(sha256sum "unifi_connect_lighting-${TAG#v}.zip" notes.md gitversion.txt | sha256sum)
-          test "${digest%% *}" = "$EXPECTED"
-      - name: Reserve a new tag and publish the approved commit
+          if [[ "$CHANNEL" == stable ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          else
+            [[ "$GITHUB_REF" == refs/heads/work/* && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ && "$TAG" == *-"$CHANNEL".* ]]
+          fi
+          gh run download "$GITHUB_RUN_ID" -n release-package -D dist
+          manifest=custom_components/unifi_connect_lighting/manifest.json
+          zip="dist/unifi_connect_lighting-${TAG#v}.zip"
+          test -s dist/notes.md
+          test "$(jq -r .version dist/manifest.json)" = "${TAG#v}"
+          diff <(jq -S 'del(.version)' "$manifest") <(jq -S 'del(.version)' dist/manifest.json)
+          unzip -p "$zip" "$manifest" | cmp - dist/manifest.json
+          cp dist/manifest.json "$manifest"
+          cp dist/CHANGELOG.md CHANGELOG.md
+          git add -- "$manifest" CHANGELOG.md
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Release $TAG" -m "Release-source: $GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
+      - name: Create a new tag and publish the verified ZIP
         run: |
           set -euo pipefail
           api="repos/$GH_REPO"
-          test "$(gh api "$api/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "$api/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" = "$GITHUB_SHA"
           releases=$(gh api --paginate "$api/releases?per_page=100" --jq '.[].tag_name')
           if grep -Fxq "$TAG" <<< "$releases"; then
             echo "::error::Release or draft already exists for $TAG"
             exit 1
           fi
           args=()
-          if [[ "$TAG" == *-* ]]; then
+          if [[ "$CHANNEL" != stable ]]; then
             args+=(--prerelease --latest=false)
           fi
-          # Create only. An existing ref (including a concurrent creation) fails closed.
-          gh api --method POST "$api/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+          git push --no-follow-tags origin "HEAD:refs/tags/$TAG"
           gh release create "$TAG" "dist/unifi_connect_lighting-${TAG#v}.zip" \
             --verify-tag --title "$TAG" --notes-file dist/notes.md --generate-notes "${args[@]}"
