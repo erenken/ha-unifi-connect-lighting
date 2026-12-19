@@ -9,6 +9,8 @@
 
 ## Intended entity types
 
+Automation inventory refreshes independently of panel updates. The matching preset sensor uses exact target IDs and compares individual panel states instead of group averages. It ignores non-lighting actions and mixed targets. Execution and schedule changes remain future work.
+
 | Capability | Home Assistant | HomeKit Bridge |
 |---|---|---|
 | Individual panel power and brightness | `LightEntity`, brightness color mode | Lightbulb |

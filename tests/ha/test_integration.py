@@ -22,6 +22,7 @@ from custom_components.unifi_connect_lighting.api import (
     AuthenticationError,
     ConnectClient,
     ConnectError,
+    ConnectPermissionError,
     ConsoleCertificateError,
     ConsoleRedirectError,
 )
@@ -39,6 +40,12 @@ DEVICES = [
     {"type": {"name": "UDIM-AC", "platform": "ULD3AC"}},
 ]
 GET_DEVICES = "custom_components.unifi_connect_lighting.api.ConnectClient.get_devices"
+
+
+@pytest.fixture(autouse=True)
+def automation_inventory():
+    with patch.object(ConnectClient, "get_automations", return_value=[]) as inventory:
+        yield inventory
 
 
 @pytest.fixture(autouse=True)
@@ -201,6 +208,70 @@ async def test_dimmer_connectivity(hass: HomeAssistant) -> None:
         await hass.async_block_till_done()
         assert hass.states.get(entity_id).state == "on"
         assert len(hass.states.async_entity_ids("binary_sensor")) == 2
+        send.assert_not_awaited()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_automation_discovery(hass: HomeAssistant, automation_inventory, socket_listener):
+    """Inventory failure must not take down lighting. Discovery issues no writes."""
+    fixtures = Path(__file__).parents[1] / "fixtures"
+    devices = json.loads((fixtures / "connect_inventory.json").read_text(encoding="utf-8"))["data"]
+    devices.append(dict(deepcopy(devices[0]), id="panel-2"))
+    records = json.loads((fixtures / "automations.json").read_text(encoding="utf-8"))["data"]
+    automation_inventory.side_effect = ConnectPermissionError("denied")
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id=DATA["host"])
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    with patch(GET_DEVICES, return_value=devices), patch.object(ConnectClient, "set_panel") as send:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        key = f"{entry.entry_id}_group:group-1"
+        group = registry.async_get_entity_id("light", DOMAIN, key + "_light")
+        count = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_automation_count")
+        assert hass.states.get(group).state == "on"
+        assert hass.states.get(count).state == STATE_UNAVAILABLE
+        automation_inventory.side_effect = None
+        automation_inventory.return_value = records
+        await entry.runtime_data.automations.async_refresh()
+        await hass.async_block_till_done()
+        preset = registry.async_get_entity_id("sensor", DOMAIN, key + "_preset")
+        assert registry.async_get(preset).device_id == registry.async_get(group).device_id
+        assert hass.states.get(count).state == "3"
+        assert hass.states.get(count).attributes["automations"][1]["enabled"] is False
+        assert hass.states.get(preset).state == "Reading"
+        report = await async_get_config_entry_diagnostics(hass, entry)
+        assert report["automations_discovered"] == 3
+        assert "Reading" not in json.dumps(report)
+        update = socket_listener.await_args.args[0]
+        update("panel-1", True, 20)
+        assert hass.states.get(preset).state == "Custom"
+        update("panel-2", True, 25)
+        assert hass.states.get(preset).state == "Evening"
+        update("panel-1", False, 20)
+        update("panel-2", False, 25)
+        assert hass.states.get(preset).state == "Lights out"
+        devices[-1]["online"] = False
+        await entry.runtime_data.async_refresh()
+        assert hass.states.get(preset).state == "unknown"
+        devices[-1]["online"] = True
+        devices[-1]["groups"] = []
+        await entry.runtime_data.async_refresh()
+        assert hass.states.get(preset).state == STATE_UNAVAILABLE
+        devices[-1]["groups"] = deepcopy(devices[0]["groups"])
+        await entry.runtime_data.async_refresh()
+        assert hass.states.get(preset).state == "Lights out"
+        automation_inventory.side_effect = ConnectPermissionError("denied")
+        await entry.runtime_data.automations.async_refresh()
+        assert hass.states.get(preset).state == STATE_UNAVAILABLE
+        assert hass.states.get(group).state == "off"
+        assert (await async_get_config_entry_diagnostics(hass, entry))[
+            "automations_discovered"
+        ] is None
+        automation_inventory.side_effect = None
+        automation_inventory.return_value = []
+        await entry.runtime_data.automations.async_refresh()
+        assert hass.states.get(preset).state == STATE_UNAVAILABLE
+        assert hass.states.get(count).state == "0"
         send.assert_not_awaited()
         assert await hass.config_entries.async_unload(entry.entry_id)
 

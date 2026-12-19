@@ -1,0 +1,41 @@
+{
+  "err": null,
+  "total": 3,
+  "data": [
+    {
+      "id": "preset-a",
+      "name": "Reading",
+      "enabled": true,
+      "actions": {
+        "devices": [
+          {"device": "panel-1", "shadow": {"o": true, "v": 42}, "options": {}, "relayShadow": {}},
+          {"device": "panel-2", "shadow": {"o": true, "v": 42}, "options": {}, "relayShadow": {}}
+        ],
+        "zones": [],
+        "keypads": []
+      }
+    },
+    {
+      "id": "preset-b",
+      "name": "Lights out",
+      "enabled": false,
+      "actions": {
+        "devices": [
+          {"device": "panel-1", "shadow": {"o": false}},
+          {"device": "panel-2", "shadow": {"o": false}}
+        ]
+      }
+    },
+    {
+      "id": "preset-c",
+      "name": "Evening",
+      "enabled": true,
+      "actions": {
+        "devices": [
+          {"device": "panel-1", "shadow": {"o": true, "v": 20}},
+          {"device": "panel-2", "shadow": {"o": true, "v": 25}}
+        ]
+      }
+    }
+  ]
+}

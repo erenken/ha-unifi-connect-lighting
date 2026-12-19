@@ -1,0 +1,47 @@
+"""Only exact, unambiguous light states qualify as preset matches."""
+
+import json
+import unittest
+from copy import deepcopy
+from pathlib import Path
+
+from custom_components.unifi_connect_lighting.models import lighting_groups
+from custom_components.unifi_connect_lighting.presets import discover, matching_preset
+
+
+class TestPresets(unittest.TestCase):
+    def setUp(self):
+        fixtures = Path(__file__).parents[1] / "fixtures"
+        devices = json.loads((fixtures / "connect_inventory.json").read_text(encoding="utf-8"))[
+            "data"
+        ]
+        devices.append(dict(deepcopy(devices[0]), id="panel-2"))
+        self.group = lighting_groups(devices)["group-1"]
+        self.records = json.loads((fixtures / "automations.json").read_text(encoding="utf-8"))[
+            "data"
+        ]
+
+    def test_ambiguous_or_unknown_state(self):
+        self.records.append(dict(self.records[0], id="duplicate", name="Another schedule"))
+        presets = list(discover(self.records).values())
+        self.assertEqual(matching_preset(self.group, presets), "Multiple matches")
+        self.group.panels["panel-2"]["online"] = False
+        self.assertIsNone(matching_preset(self.group, presets))
+
+    def test_mixed_targets_and_bad_actions(self):
+        actions = self.records[0]["actions"]
+        first, second = actions["devices"]
+        for invalid in (
+            {"devices": [first]},
+            {"devices": [first, first, second]},
+            {"devices": [first, second], "zones": ["another"]},
+            {"devices": [first, dict(second, shadow={"o": True, "v": True})]},
+            {"devices": [first, dict(second, shadow={"o": True, "other": 1})]},
+            {"devices": [first, dict(second, relayShadow={"other": True})]},
+            {"devices": [first, dict(second, delay=30)]},
+            {"devices": [first, dict(second, options={"transition": 10})]},
+            None,
+        ):
+            with self.subTest(actions=invalid):
+                presets = discover([dict(self.records[0], actions=invalid)])
+                self.assertEqual(matching_preset(self.group, list(presets.values())), "Custom")
