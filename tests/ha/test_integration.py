@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 from homeassistant import config_entries
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
@@ -55,4 +56,12 @@ async def test_setup_discovery_and_unload(hass: HomeAssistant) -> None:
         assert not hass.states.async_entity_ids("light")
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
-    assert hass.states.get("sensor.unifi_connect_lighting_panels_discovered") is None
+    # Home Assistant retains registry entries in a restored/unavailable state.
+    for entity_id in (
+        "sensor.unifi_connect_lighting_panels_discovered",
+        "sensor.unifi_connect_lighting_dimmers_discovered",
+    ):
+        state = hass.states.get(entity_id)
+        assert state is not None
+        assert state.state == STATE_UNAVAILABLE
+        assert state.attributes.get("restored") is True
