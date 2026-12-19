@@ -1,17 +1,43 @@
-"""Synthetic fixtures only; production Connect responses still need confirmation."""
+"""Synthetic fixtures based on Connect inventory schemas."""
 
 import json
 import unittest
+from pathlib import Path
 
+from custom_components.unifi_connect_lighting.api import extract_devices
 from custom_components.unifi_connect_lighting.models import (
     diagnostic_summary,
     dimmers,
+    lighting_groups,
     model_of,
     panels,
 )
 
 
 class TestDiscovery(unittest.TestCase):
+    def test_connect_3_24_33_inventory(self):
+        fixture = Path(__file__).parents[1] / "fixtures" / "connect_inventory.json"
+        devices = extract_devices(json.loads(fixture.read_text(encoding="utf-8")))
+        self.assertEqual([model_of(d) for d in devices], ["ULED-AC", "UDIM-AC", None])
+        summary = diagnostic_summary(devices)
+        self.assertEqual(summary["candidate_panels"], 1)
+        self.assertEqual(summary["candidate_dimmers"], 1)
+        self.assertNotIn("panel-1", json.dumps(summary))
+
+    def test_direct_membership_by_id(self):
+        fixture = Path(__file__).parents[1] / "fixtures" / "connect_inventory.json"
+        devices = json.loads(fixture.read_text(encoding="utf-8"))["data"]
+        panel = devices[0]
+        self.assertFalse(lighting_groups(devices[1:]))
+        group = panel["groups"][0]
+        panel["groups"].extend([None, {}, group, dict(group, id="group-2"), dict(group, id="")])
+        devices.extend([dict(panel, id="bad", groups=None), dict(panel, id="unknown", type={})])
+        groups = lighting_groups(devices)
+        self.assertEqual(set(groups), {"group-1", "group-2"})
+        for item in groups.values():
+            self.assertEqual(item.name, "Test room")
+            self.assertEqual(list(item.panels), ["panel-1"])
+
     def setUp(self):
         self.panel = {
             "id": "private-id",
@@ -43,7 +69,6 @@ class TestDiscovery(unittest.TestCase):
         self.assertEqual(data["candidate_panels"], 1)
         self.assertEqual(data["candidate_dimmers"], 1)
         self.assertIsNone(data["automations_discovered"])
-        self.assertFalse(data["controls_enabled"])
         self.assertEqual(data["device_shapes"][0]["fields"]["shadow"]["brightness"], 42)
         self.assertNotIn("private", json.dumps(data).lower())
         self.assertNotIn("password", json.dumps(data).lower())

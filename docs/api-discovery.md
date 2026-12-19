@@ -1,6 +1,52 @@
 # Connect API discovery
 
-First hardware target: UniFi Connect **3.24.33** on a UDM console. The read endpoint below is based on the independent MIT-licensed Connect display integration, **not** a verified ULED contract.
+## Observed in Connect 3.24.33
+
+The local HTTPS web UI returned HTTP 200 for these inventory requests. Each response wrapped its records in a `data` array.
+
+| GET path | Observed contents |
+|---|---|
+| `/proxy/connect/api/v2/devices?shadow=true` | Adopted device records, product type, shadow and feature flags |
+| `/proxy/connect/api/v2/devices/types` | Product catalog and supported action names |
+| `/proxy/connect/api/v2/groups` | Group hierarchy, children and supported actions |
+| `/proxy/connect/api/v2/automation` | Automation records including `enabled`, `events.schedules` and `actions.devices` |
+
+### WebSocket synchronization
+
+The local UI opened `/proxy/connect/` on the authenticated console. It sent a compressed `set_info` request with platform `web` at connection and every 60 seconds. Each binary part starts with four one-byte fields (part, encoding, compression and reserved) followed by a big-endian 32-bit payload length. Incoming panel messages had two uncompressed JSON parts, an event header and a device record.
+
+The physical dimmer capture contained seven pairs of `DEVICE_UPDATED` messages. Each pair reported matching power and brightness for the two panels. The accompanying `UID_ITEM_STATUS_UPDATED` events also referenced individual devices. No separate UDIM-AC press event was observed. The integration applies only validated panel state to known ULED-AC devices. It cannot infer who operated a light from these updates.
+
+| Product in `type.name` | `type.platform` | Observations |
+|---|---|---|
+| ULED-AC | `ULP3AC` | Boolean `shadow.o`, integer `shadow.v`, brightness limits 0–100 in `featureFlags.brightness` |
+| UDIM-AC | `ULD3AC` | Top-level `online` boolean for connectivity. Neither `shadow.bledEnabled` nor `shadow.locating` establishes button or load state |
+
+The AT models appeared in the catalog only. No AT commands have been verified.
+
+The [synthetic inventory fixture](../tests/fixtures/connect_inventory.json) preserves the fields used for recognition. Never match the user-editable top-level device name.
+
+## Individual ULED-AC control
+
+All six observed requests used `PATCH /proxy/connect/api/v2/devices/{device-id}/status`. The path uses the inventory device ID. The JSON body uses the matching **action ID** from that panel's `type.supportedActions`. The browser included a CSRF header. Synthetic examples follow.
+
+```json
+{"id":"act-off","name":"off","args":{}}
+```
+```json
+{"id":"act-on","name":"on","args":{}}
+```
+```json
+{"id":"act-dim","name":"dimming","args":{"value":73}}
+```
+
+HTTP 200 with `err: null` and `data: "OK"` acknowledged each request. Matching device updates confirmed `shadow.o` as the on/off flag and `shadow.v` as brightness in percent. Dimming to 73 and 46 changed the reported level. Off and on preserved the previous level. The UI did not demonstrate dimming to zero. The integration maps zero to off and positive Home Assistant levels to 1–100%. From off, a brightness request sends on followed by dimming. This sequence still needs hardware testing.
+
+## Power and other requests
+
+- `GET /proxy/connect/api/v2/devices/{device-id}/powerStats?interval=15m&current=true` returned one sample with `dataTime`, `instantMA` and `instantMW`. Divide `instantMW` by 1,000 for watts. Missing data means unavailable. The browser also requested history with `current=false`.
+- `PATCH /proxy/connect/api/v2/devices/status?group={group-id}` used a separate group dimming payload including `category`. The group ID matched the panels' `groups[].id` in the device inventory. That inventory also provides `groups[].name`, so discovery needs no separate request. Group lights send individual panel commands pending verification of native group on/off requests.
+- `POST /proxy/connect/api/v2/automation/{automation-id}` had no body and returned a request ID. Confirm the intended action and completion before implementing a Run button.
 
 ## Read-only inventory request
 
@@ -14,30 +60,36 @@ The login response can provide a session cookie and CSRF header; neither is writ
 To test from your local checkout without Home Assistant:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/discover.py <console-host>
+.\.venv\Scripts\python.exe scripts/discover.py console.example
 ```
 
-Only for a trusted local self-signed console, you may use `--insecure`. This opts out of TLS verification, so credentials could be intercepted if the network is compromised. Credentials are entered interactively; the script has no device-write code. It prints a restricted diagnostic summary. Review it before sharing.
+The capture began after sign-in. The login request still needs a live test. Bare hosts use verified HTTPS. For a self-signed or otherwise invalid certificate, `--insecure` keeps HTTPS but disables certificate verification, allowing impersonation. Explicit HTTP sends credentials and session data in cleartext. Use either exception only on a trusted network. The client rejects redirects and never falls back to HTTP.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/discover.py https://console.example --insecure
+.\.venv\Scripts\python.exe scripts/discover.py http://console.example:8080
+```
+
+Replace the example host and port with the console's actual address. Only use HTTP if the console accepts login and session cookies over HTTP. The script prompts for credentials and prints a restricted diagnostic summary. Review it before sharing.
 
 ## Capture the actual lighting protocol
 
 1. Sign in normally to the local UniFi OS UI, open **Connect**.
-2. Open Edge or Chrome DevTools (F12) → **Network**; select **Fetch/XHR** and clear the current requests. Do not capture login.
+2. Open Edge or Chrome DevTools (F12) → **Network**. Select **All**, clear the list and reload Connect after sign-in so the WebSocket handshake is included. Do not capture login.
 3. Select a single safe test panel. Observe the device inventory request and the panel record in the response.
 4. Turn the test panel off, on, then adjust brightness to a known midrange value. Restore the original state.
-5. For a physical dimmer, observe its model record, then press on/off and change its level. Check whether Connect receives separate WebSocket messages or only reports state.
+5. For a dedicated dimmer capture, leave the browser controls alone. Use the wall dimmer to turn the lights off and on, then dim down and brighten. Pause a few seconds between actions, note the sequence and restore the original state. Include WebSocket traffic so we can distinguish a physical press from a panel update.
 6. For Connect automations, find the list request and inspect the response for a safe lighting-only automation. If safe to execute, capture Run once; capture enable/disable only if it won't interfere with an active schedule, and restore the original state.
 7. Record the HTTP method, relative path (replace device/automation/site identifiers), JSON payload, HTTP status and relevant sanitized response fields. For WebSocket events, keep only the relevant sanitized message structure.
 
-Never use "Copy as cURL" or upload a raw HAR. Those can contain login/session credentials. Omit headers, cookies, CSRF tokens, real IP/MAC addresses, serials, account details and private names. Replace identifiers consistently with `panel-1`, `dimmer-1` and `automation-1`.
+Keep HAR files outside the checkout. Even a browser's sanitized export can contain CSRF headers, private device records and response bodies. For local analysis, save a short capture and provide its local path. Never upload a raw HAR or paste "Copy as cURL". When sharing excerpts, omit headers, cookies, CSRF tokens, real IP/MAC addresses, serials, account details and private names. Replace identifiers consistently with `panel-1`, `dimmer-1` and `automation-1`.
 
 | Operation | Evidence needed |
 |---|---|
-| Device discovery | One sanitized ULED-AC record and a dimmer record |
-| Light power on/off | Exact request method/path/body and result |
-| Brightness | Request method/path/body, level range and subsequent reported state |
+| Device discovery | Confirm the UDIM-AC appears as a device with the correct connection state |
+| Brightness | Verify low levels, turning on to a specific level, and zero/off behavior |
 | Dimmer | Readback or event payload for press/level controls |
-| Automation inventory | Method/path and one sanitized automation record |
+| Automation inventory | Confirm device targets and group semantics for a safe test automation |
 | Run or enable/disable automation | Exact request and result; only safe test automations |
 
 This is the information needed to implement actual control safely; do not guess IDs or borrow display-only action payloads.

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from typing import Any
 
-# The product name is known; the actual Connect 3.24.33 record is not yet captured.
+# Connect 3.24.33 reports the product in type.name, separate from the user's label.
 PANEL_MODELS = frozenset({"ULED-AC", "ULED-AT"})
 DIMMER_MODELS = frozenset({"UDIM-AC", "UDIM-AT"})
 CANDIDATE_MODELS = PANEL_MODELS | DIMMER_MODELS
@@ -42,6 +43,7 @@ def model_of(device: dict[str, Any]) -> str | None:
     candidates = [device.get("platform"), device.get("model"), device.get("modelKey")]
     if isinstance(device_type, dict):
         candidates = [
+            device_type.get("name"),
             device_type.get("platform"),
             device_type.get("model"),
             device_type.get("modelKey"),
@@ -65,6 +67,75 @@ def panels(devices: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def dimmers(devices: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return only explicitly recognized dimmer records."""
     return [device for device in devices if model_of(device) in DIMMER_MODELS]
+
+
+def is_ac_panel(device: dict[str, Any]) -> bool:
+    """Restrict active features to the captured hardware and a single URL segment."""
+    product = device.get("type")
+    identifier = device.get("id")
+    return (
+        isinstance(product, dict)
+        and product.get("name") == "ULED-AC"
+        and product.get("platform") == "ULP3AC"
+        and isinstance(identifier, str)
+        and re.fullmatch(r"[A-Za-z0-9_-]+", identifier) is not None
+    )
+
+
+def panel_actions(device: dict[str, Any]) -> dict[str, str]:
+    """Resolve the console's per-action IDs without using display commands."""
+    if not is_ac_panel(device):
+        return {}
+    actions = device["type"].get("supportedActions")
+    if not isinstance(actions, list):
+        return {}
+    result = {}
+    for action in actions:
+        if not isinstance(action, dict) or action.get("name") not in ("on", "off", "dimming"):
+            continue
+        name, identifier = action["name"], action.get("id")
+        if name in result or not isinstance(identifier, str) or not identifier:
+            return {}
+        result[name] = identifier
+    return result if len(result) == 3 else {}
+
+
+@dataclass
+class LightingGroup:
+    """A Connect group with directly assigned, controllable panels."""
+
+    name: str
+    panels: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+def lighting_groups(devices: list[dict[str, Any]]) -> dict[str, LightingGroup]:
+    """Use stable membership IDs, never names or Home Assistant areas."""
+    result: dict[str, LightingGroup] = {}
+    for device in devices:
+        memberships = device.get("groups")
+        if not isinstance(memberships, list) or not panel_actions(device):
+            continue
+        for membership in memberships:
+            if not isinstance(membership, dict):
+                continue
+            identifier, name = membership.get("id"), membership.get("name")
+            if not isinstance(identifier, str) or not identifier.strip():
+                continue
+            if not isinstance(name, str) or not name.strip():
+                continue
+            group = result.setdefault(identifier, LightingGroup(name.strip()))
+            group.panels[device["id"]] = device
+    return result
+
+
+def panel_state(device: dict[str, Any]) -> tuple[bool, int] | None:
+    shadow = device.get("shadow")
+    if not isinstance(shadow, dict):
+        return None
+    on, level = shadow.get("o"), shadow.get("v")
+    if type(on) is not bool or type(level) is not int or not 0 <= level <= 100:
+        return None
+    return on, level
 
 
 def _shape(value: Any, key: str = "", depth: int = 0) -> Any:
@@ -106,5 +177,4 @@ def diagnostic_summary(devices: list[dict[str, Any]]) -> dict[str, Any]:
             }
             for device in (matched or devices)[:20]
         ],
-        "controls_enabled": False,
     }

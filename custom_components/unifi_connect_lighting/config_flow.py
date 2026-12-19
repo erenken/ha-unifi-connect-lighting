@@ -16,6 +16,8 @@ from .api import (
     ConnectClient,
     ConnectError,
     ConnectPermissionError,
+    ConsoleCertificateError,
+    ConsoleRedirectError,
     InvalidHost,
     normalize_origin,
 )
@@ -42,6 +44,7 @@ class ConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Validate login and inventory access without sending device commands."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     async def _validate(self, data: dict[str, Any]) -> tuple[str | None, str | None]:
         try:
@@ -69,6 +72,10 @@ class ConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return None, "invalid_auth"
         except ConnectPermissionError:
             return None, "no_permission"
+        except ConsoleRedirectError:
+            return None, "console_redirect"
+        except ConsoleCertificateError:
+            return None, "certificate_error"
         except ConnectError:
             return None, "cannot_connect"
         finally:

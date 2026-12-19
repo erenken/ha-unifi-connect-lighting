@@ -1,0 +1,39 @@
+{
+  "err": null,
+  "data": [
+    {
+      "id": "panel-1",
+      "name": "Test panel",
+      "groups": [{"id": "group-1", "name": "Test room", "type": "LOCATION"}],
+      "online": true,
+      "type": {
+        "name": "ULED-AC",
+        "platform": "ULP3AC",
+        "supportedActions": [
+          {"id": "act-on", "name": "on"},
+          {"id": "act-off", "name": "off"},
+          {"id": "act-dim", "name": "dimming"}
+        ]
+      },
+      "shadow": {"o": true, "v": 42, "bledEnabled": false, "locating": false},
+      "featureFlags": {"brightness": {"min": 0, "max": 100}, "powerInsightSupported": true}
+    },
+    {
+      "id": "dimmer-1",
+      "name": "Test dimmer",
+      "groups": [{"id": "group-1", "name": "Test room", "type": "LOCATION"}],
+      "online": true,
+      "type": {"name": "UDIM-AC", "platform": "ULD3AC"},
+      "shadow": {"bledEnabled": false, "locating": false}
+    },
+    {
+      "id": "display-1",
+      "name": "ULED-AC",
+      "type": {"name": "Display", "platform": "DISPLAY"},
+      "shadow": {"brightness": 42}
+    }
+  ],
+  "offset": 0,
+  "limit": 10,
+  "total": 3
+}

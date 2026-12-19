@@ -24,7 +24,7 @@ from custom_components.unifi_connect_lighting.models import diagnostic_summary
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("host", help="Local console hostname/IP or HTTPS origin")
+    parser.add_argument("host", help="Console host (HTTPS by default) or explicit HTTP(S) origin")
     parser.add_argument(
         "--insecure",
         action="store_true",
@@ -36,6 +36,10 @@ async def main() -> int:
     except InvalidHost as err:
         print(err, file=sys.stderr)
         return 2
+    if host.startswith("http://"):
+        print("Warning: HTTP sends credentials and session data unencrypted.", file=sys.stderr)
+    elif args.insecure:
+        print("Warning: HTTPS certificate verification is disabled.", file=sys.stderr)
     username = input("Local UniFi username: ")
     password = getpass.getpass("Local UniFi password: ")
     async with aiohttp.ClientSession(

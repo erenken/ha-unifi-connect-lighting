@@ -2,10 +2,10 @@
 
 ## Architecture
 
-- **API client:** HTTPS, one cookie jar per console, local login, timeouts, CSRF header support, a single reauthentication attempt on HTTP 401.
-- **Coordinator:** reads Connect inventory on a 30-second interval; Home Assistant reflects update failures rather than presenting stale information as current.
+- **API client** uses verified HTTPS by default, with explicit HTTP or an HTTPS verification opt-out. It isolates cookies per console, rejects redirects, applies timeouts, handles CSRF headers and retries authentication once after HTTP 401.
+- **Coordinator** applies local WebSocket power and brightness updates to panel and group entities. Inventory polling continues every 30 seconds for membership, availability, session renewal and missed messages. If the stream drops, reconnection backs off from 2 to 60 seconds.
 - **Model layer:** recognizes exact lighting/dimmer product names, excludes display devices, generates limited diagnostic summaries.
-- **Home Assistant platforms:** discovered device counts during the read-only phase. Add real control platforms only when supported by captured and verified semantics.
+- **Home Assistant platforms** include diagnostic counts, UDIM-AC connectivity, group lights and ULED-AC lights and power sensors. Group and individual light commands share a per-console lock and refresh inventory after the sequence. Each enabled power sensor polls independently.
 
 ## Intended entity types
 

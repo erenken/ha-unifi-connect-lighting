@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -63,11 +68,22 @@ jobs:
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
-      - run: python scripts/build.py
+      - name: Package integration
+        env:
+          SOURCE: ${{ github.head_ref || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ "$SOURCE" == work/* ]]; then
+            python scripts/build.py --preview "$GITHUB_RUN_NUMBER"
+          elif [[ -n "$RELEASE_TAG" ]]; then
+            python scripts/build.py --release-tag "$RELEASE_TAG"
+          else
+            python scripts/build.py
+          fi
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: unifi-connect-lighting-preview
-          path: dist/*.zip
+          name: unifi-connect-lighting-${{ inputs.release_tag || 'preview' }}
+          path: dist/
           if-no-files-found: error
 
   pr-checks:

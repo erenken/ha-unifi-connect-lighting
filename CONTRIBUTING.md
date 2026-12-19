@@ -4,7 +4,11 @@
 
 Clone the repository or fork it on GitHub. Maintainers can work from the shared repository; external contributors should fork and open a PR.
 
-For a Windows checkout under the myNOC workspace, in PowerShell:
+### Windows and PowerShell
+
+Python 3.15 works for local unit tests, linting and ZIP builds. Use the [Python Install Manager](https://www.python.org/downloads/windows/) and run `py --version` to check your default Python version.
+
+If you already have the repository open in VS Code, skip the clone commands and open **Terminal → New Terminal**. Otherwise, clone the project in PowerShell.
 
 ```powershell
 New-Item -ItemType Directory -Force C:\Workspaces\myNOC | Out-Null
@@ -12,20 +16,44 @@ Set-Location C:\Workspaces\myNOC
 git clone https://github.com/erenken/ha-unifi-connect-lighting.git
 Set-Location ha-unifi-connect-lighting
 git switch work/initial-integration  # while the initial PR is open
-py -3.14 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt -r requirements-ha-test.txt
 code .
 ```
 
-Use VS Code's **Python: Select Interpreter** to select the repository's `.venv`. The checked-in settings recommend Python, Pylance, Ruff and YAML extensions. The Testing panel discovers offline unit tests; Tasks provides lint, HA integration tests and the build ZIP. Unit tests can also use Python 3.12 or 3.13 without installing the HA fixture package.
+From the repository root, create the project environment using your default Python. Skip the first command if `.venv` already exists.
 
-On macOS/Linux, activate the virtual environment with `source .venv/bin/activate`.
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe --version
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+```
+
+The first command creates a local `.venv` folder in Explorer. Git ignores it. The commands below use the project's Python directly, so you can run them without activating the environment.
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
+.\.venv\Scripts\python.exe -m unittest discover -s tests/unit -v
+.\.venv\Scripts\python.exe scripts/build.py
+```
+
+### VS Code
+
+1. Install the recommended Microsoft Python extension if needed.
+2. Press **Ctrl+Shift+P** and choose **Python: Select Interpreter**.
+3. Choose the entry marked `.venv`. If it is missing, choose **Enter interpreter path** and browse to `.\.venv\Scripts\python.exe`.
+4. Open **Terminal → Run Task** and choose **Unit tests**, **Lint** or **Build integration ZIP**.
+
+GitHub Actions runs the Home Assistant integration tests for every PR targeting `main`. The **HA integration tests** task requires a separate [Home Assistant test setup](README.md#home-assistant-integration-tests). You can leave that step to CI on Windows.
+
+### macOS and Linux
+
+From the repository root, run `python3 -m venv .venv` once, then `source .venv/bin/activate` in each new terminal. Follow [Build and Test](README.md#build-and-test) to install dependencies and run the checks.
 
 ## Workflow
 
 1. Update `main` and create a branch, e.g. `git switch -c work/ule-dimming`.
 2. Make changes and update tests, documentation and changelog.
-3. Run `python -m ruff check .`, `python -m ruff format --check .`, `python -m unittest discover -s tests/unit -v`, and `python -m pytest tests/ha -q` (with the HA test dependencies).
+3. Run the lint, formatting, unit test and build commands above or follow [Build and Test](README.md#build-and-test).
 4. Push the branch and open a PR targeting `main`. Discuss protocol evidence and the test plan.
 5. Review the **PR checks** result before merging. No automatic merge or release is configured.
 
@@ -46,4 +74,4 @@ Use synthetic or manually sanitized fixtures. Never commit credentials, cookies,
 
 ## Release process
 
-The version lives in the integration manifest. Development starts at `0.1.0-alpha.1`; increase prerelease versions deliberately. After real device tests and review, a maintainer may tag and publish a GitHub release matching a reviewed manifest version. CI does not publish previews or releases automatically.
+Prepare version changes in a PR. Follow the [release guide](docs/releases.md) for version selection, environment protection, hardware verification and manual publication.
