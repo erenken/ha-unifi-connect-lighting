@@ -11,7 +11,7 @@ The local HTTPS web UI returned HTTP 200 for these inventory requests. Each resp
 | `/proxy/connect/api/v2/groups` | Group hierarchy, children and supported actions |
 | `/proxy/connect/api/v2/automation` | Automation records including `enabled`, `events.schedules` and `actions.devices`. The integration reads names, enabled flags and panel actions. |
 
-Offline replay of two Connect 3.24.33 captures found three automations targeting exactly the two panels in one group. Discovery accepts the observed panel power and brightness fields and excludes mixed actions from preset matching. Live Home Assistant discovery and the result of a manual Run request still need confirmation.
+Offline replay of two Connect 3.24.33 captures found three automations targeting exactly the two panels in one group. Discovery accepts the observed panel power and brightness fields and excludes mixed actions from preset matching. The matching preset sensor was observed in Home Assistant after the HACS upgrade.
 
 ### WebSocket synchronization
 
@@ -48,7 +48,7 @@ HTTP 200 with `err: null` and `data: "OK"` acknowledged each request. Matching d
 
 - `GET /proxy/connect/api/v2/devices/{device-id}/powerStats?interval=15m&current=true` returned one sample with `dataTime`, `instantMA` and `instantMW`. Divide `instantMW` by 1,000 for watts. Missing data means unavailable. The browser also requested history with `current=false`.
 - `PATCH /proxy/connect/api/v2/devices/status?group={group-id}` used a separate group dimming payload including `category`. The group ID matched the panels' `groups[].id` in the device inventory. That inventory also provides `groups[].name`, so discovery needs no separate request. Group lights send individual panel commands pending verification of native group on/off requests.
-- `POST /proxy/connect/api/v2/automation/{automation-id}` had no body and returned a request ID. Confirm the intended action and completion before implementing a Run button.
+- `POST /proxy/connect/api/v2/automation/{automation-id}` had no body and returned HTTP 200 with `data.requestId`. For each of three enabled presets, both panel WebSocket updates matched the requested settings within about 100 ms. The response acknowledges the request. Use panel state to verify the outcome. The Home Assistant button still needs a live test.
 
 ## Read-only inventory request
 

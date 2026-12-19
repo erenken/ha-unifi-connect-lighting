@@ -1,4 +1,4 @@
-"""Read-only Connect automation metadata and exact lighting preset matching."""
+"""Connect automation metadata and exact lighting preset matching."""
 
 from __future__ import annotations
 
@@ -16,7 +16,12 @@ class Automation:
 
 def _targets(actions: object) -> dict[str, tuple[bool, int | None]]:
     """Only interpret the captured panel-only action format."""
-    if not isinstance(actions, dict) or any(v for k, v in actions.items() if k != "devices"):
+    if (
+        not isinstance(actions, dict)
+        or actions.keys() - {"devices", "zones", "keypads"}
+        or actions.get("zones", []) != []
+        or actions.get("keypads", []) != []
+    ):
         return {}
     devices = actions.get("devices")
     if not isinstance(devices, list):

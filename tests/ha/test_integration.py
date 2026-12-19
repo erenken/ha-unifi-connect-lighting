@@ -276,6 +276,51 @@ async def test_automation_discovery(hass: HomeAssistant, automation_inventory, s
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_run_preset(hass: HomeAssistant, automation_inventory):
+    fixtures = Path(__file__).parents[1] / "fixtures"
+    devices = json.loads((fixtures / "connect_inventory.json").read_text(encoding="utf-8"))["data"]
+    devices.append(dict(deepcopy(devices[0]), id="panel-2"))
+    records = json.loads((fixtures / "automations.json").read_text(encoding="utf-8"))["data"]
+    automation_inventory.return_value = records
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id=DATA["host"])
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    with (
+        patch(GET_DEVICES, return_value=devices),
+        patch.object(ConnectClient, "run_automation") as run,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        key = f"{entry.entry_id}_group:group-1"
+        group = registry.async_get_entity_id("light", DOMAIN, key + "_light")
+        button = registry.async_get_entity_id("button", DOMAIN, key + "_run:preset-a")
+        assert registry.async_get(button).device_id == registry.async_get(group).device_id
+        assert "Run Reading" in hass.states.get(button).attributes["friendly_name"]
+        assert len(hass.states.async_entity_ids("button")) == 2
+        run.assert_not_awaited()
+
+        async def press():
+            await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+
+        await press()
+        run.assert_awaited_once_with("preset-a")
+        run.reset_mock()
+        records[0]["actions"]["devices"][0]["shadow"]["v"] = 60
+        with pytest.raises(HomeAssistantError, match="Preset changed"):
+            await press()
+        run.assert_not_awaited()
+        run.side_effect = ConnectPermissionError("denied")
+        with pytest.raises(HomeAssistantError, match="denied"):
+            await press()
+        run.assert_awaited_once_with("preset-a")
+        records[0]["actions"]["zones"] = ["other"]
+        with pytest.raises(HomeAssistantError, match="unavailable"):
+            await press()
+        assert hass.states.get(button).state == STATE_UNAVAILABLE
+        run.assert_awaited_once_with("preset-a")
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_connect_groups(hass: HomeAssistant) -> None:
     """Exercise automatic registration, a mixed group and changing membership."""
     fixture = Path(__file__).parents[1] / "fixtures" / "connect_inventory.json"

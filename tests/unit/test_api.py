@@ -107,6 +107,38 @@ class TestClient(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ConnectError):
                 await self.client.get_automations()
 
+    async def test_run_automation(self):
+        await self.client.get_devices()
+        self.session.post.reset_mock()
+        self.session.post.return_value = response(
+            payload={"err": None, "data": {"requestId": "request-1"}}
+        )
+        await self.client.run_automation("preset-a")
+        args = self.session.post.call_args
+        self.assertEqual(args.args[0], "https://192.0.2.1/proxy/connect/api/v2/automation/preset-a")
+        self.assertNotIn("json", args.kwargs)
+        self.assertNotIn("data", args.kwargs)
+        self.assertFalse(args.kwargs["allow_redirects"])
+        self.assertEqual(args.kwargs["headers"]["x-csrf-token"], "fake-csrf")
+        for payload in (
+            None,
+            {"data": "OK"},
+            {"data": {}},
+            {"data": {"requestId": ""}},
+            {"err": "failed"},
+        ):
+            self.session.post.return_value = response(payload=payload)
+            with self.assertRaises(ConnectError):
+                await self.client.run_automation("preset-a")
+        self.session.post.reset_mock()
+        with self.assertRaises(ConnectError):
+            await self.client.run_automation("../devices")
+        self.session.post.assert_not_called()
+        self.session.post.return_value = response(status=401)
+        with self.assertRaises(AuthenticationError):
+            await self.client.run_automation("preset-a")
+        self.session.post.assert_called_once()
+
     async def test_panel_commands(self):
         self.session.patch.return_value = response(payload={"err": None, "data": "OK"})
         for name, identifier, level in (

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add a Run button to the group device for each enabled Connect preset targeting exactly its supported panels. The request was verified through capture replay. Live button testing is pending.
+
+### Upgrade test
+
+Update through HACS and restart Home Assistant. Keep your existing configuration. Open a lighting group and press **Run** for a known safe preset. Check both the lights and **Matching preset**. No schedule changes or extra HomeKit accessories are required.
+
 ## 0.2.0-alpha.1 — 2026-12-19
 
 - Discover Connect automations and show their names and enabled states in Home Assistant.

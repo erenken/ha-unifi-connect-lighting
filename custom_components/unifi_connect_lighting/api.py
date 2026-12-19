@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -14,6 +15,7 @@ from .websocket import MAX_MESSAGE, client_info, panel_update
 
 LOGIN_PATH = "/api/auth/login"
 DEVICES_PATH = "/proxy/connect/api/v2/devices"
+AUTOMATIONS_PATH = "/proxy/connect/api/v2/automation"
 REQUEST_TIMEOUT = 15
 
 
@@ -150,8 +152,11 @@ class ConnectClient:
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise ConnectError("Unable to reach console login") from err
 
-    async def _request(self, path: str, *, params=None, command=None, label: str) -> Any:
+    async def _request(
+        self, path: str, *, params=None, command=None, post=False, label: str
+    ) -> Any:
         """Serialize requests. Retry expired reads once, never replay a write."""
+        write = post or command is not None
         async with self._lock:
             if not self._authenticated:
                 await self._login()
@@ -159,10 +164,14 @@ class ConnectClient:
                 headers = {"Accept": "application/json"}
                 if self._csrf:
                     headers["x-csrf-token"] = self._csrf
+                elif write:
+                    raise ConnectError("Missing CSRF token for Connect control")
+                if post:
+                    send, options = self._session.post, {}
                 elif command is not None:
-                    raise ConnectError("Missing CSRF token for panel control")
-                send = self._session.get if command is None else self._session.patch
-                options = {"params": params} if command is None else {"json": command}
+                    send, options = self._session.patch, {"json": command}
+                else:
+                    send, options = self._session.get, {"params": params}
                 try:
                     async with send(
                         self.origin + path,
@@ -175,7 +184,7 @@ class ConnectClient:
                         _reject_redirect(response.status)
                         if response.status == 401:
                             self._authenticated = False
-                            if command is not None or attempt:
+                            if write or attempt:
                                 raise AuthenticationError("Console session rejected")
                         elif response.status == 403:
                             raise ConnectPermissionError("Connect access denied")
@@ -238,7 +247,7 @@ class ConnectClient:
 
     async def get_automations(self) -> list[dict[str, Any]]:
         """Fetch the singular Connect automation endpoint without executing actions."""
-        payload = await self._request("/proxy/connect/api/v2/automation", label="automations")
+        payload = await self._request(AUTOMATIONS_PATH, label="automations")
         if not isinstance(payload, dict) or payload.get("err"):
             raise ConnectError("Connect reported an automation inventory error")
         records = payload.get("data")
@@ -249,6 +258,22 @@ class ConnectClient:
         ):
             raise ConnectError("Invalid or incomplete automation inventory")
         return records
+
+    async def run_automation(self, identifier: str) -> None:
+        """Request a single execution. Connect acknowledges before panels update."""
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+", identifier):
+            raise ConnectError("Invalid automation identifier")
+        result = await self._request(
+            f"{AUTOMATIONS_PATH}/{identifier}", post=True, label="automation run"
+        )
+        if (
+            not isinstance(result, dict)
+            or result.get("err") is not None
+            or not isinstance(result.get("data"), dict)
+            or not isinstance(result["data"].get("requestId"), str)
+            or not result["data"]["requestId"].strip()
+        ):
+            raise ConnectError("Automation run was not acknowledged")
 
     async def set_panel(self, device: dict, action: str, level: int | None = None) -> None:
         actions = panel_actions(device)

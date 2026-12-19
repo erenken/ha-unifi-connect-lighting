@@ -45,5 +45,5 @@ class TestRepository(unittest.TestCase):
             self.assertEqual(unpack(">II", data[16:24]), (size, size))
 
     def test_no_unverified_control_platforms(self):
-        for platform in ["switch", "button", "event", "device_trigger"]:
+        for platform in ["switch", "event", "device_trigger"]:
             self.assertFalse((COMPONENT / f"{platform}.py").exists())
