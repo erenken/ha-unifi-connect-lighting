@@ -6,6 +6,9 @@ from dataclasses import dataclass
 
 from .models import LightingGroup, panel_state
 
+CUSTOM = "Custom"
+MULTIPLE = "Multiple matches"
+
 
 @dataclass(frozen=True)
 class Automation:
@@ -66,6 +69,21 @@ def discover(records: list[dict]) -> dict[str, Automation]:
     return result
 
 
+def preset_options(presets: dict[str, Automation]) -> dict[str, str]:
+    """Map distinct display labels to IDs without exposing private identifiers."""
+    options = {}
+    for identifier, item in sorted(
+        presets.items(), key=lambda pair: (pair[1].name.casefold(), pair[0])
+    ):
+        name = item.name
+        number = 1
+        while name in options or name in (CUSTOM, MULTIPLE, "unknown", "unavailable"):
+            number += 1
+            name = f"{item.name} ({number})"
+        options[name] = identifier
+    return options
+
+
 def matching_preset(group: LightingGroup, presets: list[Automation]) -> str | None:
     """Describe observed state, never infer that a schedule actually ran."""
     states = {}
@@ -84,5 +102,5 @@ def matching_preset(group: LightingGroup, presets: list[Automation]) -> str | No
         ):
             matches.append(preset.name)
     if len(matches) > 1:
-        return "Multiple matches"
-    return matches[0] if matches else "Custom"
+        return MULTIPLE
+    return matches[0] if matches else CUSTOM
