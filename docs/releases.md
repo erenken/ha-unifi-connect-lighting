@@ -15,6 +15,8 @@ Python tools may display prereleases as `0.1.0a1`, `0.1.0b1` and `0.1.0rc1`. Use
 
 ## Automatic release preparation
 
+The first automation builds use a temporary `next-version: v0.2.0` in GitVersion.yml. GitVersion otherwise continues the existing `0.1.0-alpha` series even with a minor increment. Remove the override after the first 0.2.0-series tag on main. Preview numbers are independent of published prerelease numbers.
+
 Add user-facing notes under a single `## Unreleased` heading at the top of `CHANGELOG.md` as changes land. Leave the manifest version alone. Before preparing a release, review the hardware claims and note tested firmware, limitations and any migration steps.
 
 On each push to `work/*`, GitVersion calculates an alpha version. On `main`, it calculates a stable version with patch increments by default. Use `+semver: minor` or `+semver: major` in a commit message that reaches main to request a larger bump. Check the result in the **Build and Test** summary. A work branch version is a preview and does not determine the released version. PR merge checks and manual test runs produce temporary alpha ZIPs numbered by the workflow run.
