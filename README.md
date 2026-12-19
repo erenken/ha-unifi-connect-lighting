@@ -26,11 +26,11 @@ control a whole group from one dimmable light in Apple Home.
 
 | Device or feature | Home Assistant | HomeKit Bridge |
 | --- | --- | --- |
-| Connect group | Dimmable light | One tile per group |
+| Connect group | Dimmable light with preset effects | One tile per group |
 | ULED-AC panel | Dimmable light | Optional separate tile |
 | ULED-AC power | Watts, where supported | Exclude |
 | UDIM-AC dimmer | Connectivity sensor | Exclude |
-| Connect automation | Preset sensor, Run buttons and dropdown | Exclude |
+| Connect automation | Sensor, buttons and dropdown | Optional separate tile |
 | Diagnostics | Panel, dimmer and automation counts | Exclude |
 
 Home Assistant discovers groups automatically. Matching presets, Run buttons and
@@ -127,9 +127,26 @@ Expect **Custom** for other settings, **Multiple matches** for ambiguous
 settings and **Unknown** when a panel is offline. The sensor becomes unavailable
 if the group no longer has eligible presets or the automation request fails.
 
-Open the group device and choose a preset from **Lighting preset** to run it
-once. You can also press its **Run** button or use **Button: Press** in a Home
-Assistant automation.
+Open the group light in Home Assistant and choose an **Effect** to run an
+enabled Connect preset. Individual panels keep their usual brightness controls.
+For an automation, use the group entity and the exact effect name from your
+installation. For example, a group with a preset named Reading can use
+
+```yaml
+action: light.turn_on
+target:
+  entity_id: light.test_room
+data:
+  effect: Reading
+```
+
+The preset sets each panel's power and brightness. Omit brightness when
+choosing an effect. A preset that turns all panels off also works here.
+Home Assistant clears the active effect when the group is off, a panel is
+offline or the reported settings do not match exactly one enabled preset.
+
+You can still use **Lighting preset** on the group device, press a **Run**
+button or use **Button: Press** in a Home Assistant automation.
 
 The selection follows the reported panel settings, including changes from the
 wall dimmer. **Custom** and **Multiple matches** describe the current state and
@@ -186,7 +203,14 @@ Bridge.
 For one Apple Home tile, first test the Connect group light in Home Assistant.
 Under **Settings → Devices & services → HomeKit Bridge → Configure**, include
 the group light and exclude its individual panels, any duplicate group helper
-and the diagnostic sensors.
+and the diagnostic sensors. Leave **Lighting preset** out for a single tile.
+
+HomeKit Bridge sends power and brightness for the group light. Apple Home
+does not show Home Assistant effects below the brightness slider. For preset
+controls on a separate tile, include the **Select** domain and explicitly
+select the group's **Lighting preset** entity. The bridge represents each
+option as a switch. A **Custom** switch can appear when panel settings differ
+from the presets. It does not run an automation.
 
 If the group responds only at polling intervals, compare the integration
 diagnostics field `websocket_panel_updates` before and after moving the wall

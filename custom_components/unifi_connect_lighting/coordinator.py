@@ -83,10 +83,17 @@ class ConnectCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         group = self.groups.get(group_id)
         return bool(group and all(panel.get("online") is True for panel in group.panels.values()))
 
+    async def run_option(self, group_id: str, option: str) -> None:
+        """Resolve an explicit selector or light effect request before revalidation."""
+        identifier = preset_options(self.group_presets(group_id)).get(option)
+        if identifier is None:
+            raise HomeAssistantError("Preset unavailable. Check the group in Connect.")
+        await self.run_preset(group_id, identifier, option=option)
+
     async def run_preset(
         self, group_id: str, identifier: str, *, option: str | None = None
     ) -> None:
-        """Revalidate before a single request from either group control."""
+        """Revalidate before a single request from any group control."""
         expected = self.group_presets(group_id).get(identifier)
         async with self.command_lock:
             await self.async_refresh()

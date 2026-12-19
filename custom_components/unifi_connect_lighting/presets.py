@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .models import LightingGroup, panel_state
 
@@ -82,6 +82,17 @@ def preset_options(presets: dict[str, Automation]) -> dict[str, str]:
             name = f"{item.name} ({number})"
         options[name] = identifier
     return options
+
+
+def matching_option(group: LightingGroup | None, presets: dict[str, Automation]) -> str | None:
+    """Match the same disambiguated labels used by the group selector and light."""
+    if not group or not presets:
+        return None
+    labeled = [
+        replace(presets[identifier], name=label)
+        for label, identifier in preset_options(presets).items()
+    ]
+    return matching_preset(group, labeled)
 
 
 def matching_preset(group: LightingGroup, presets: list[Automation]) -> str | None:

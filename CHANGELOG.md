@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Choose enabled Connect presets as effects on the Home Assistant group light.
+
 ## 0.2.1 — 2026-12-19
 
 - Sync the changelog and manifest to main after each stable release.
