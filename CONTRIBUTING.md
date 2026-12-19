@@ -78,14 +78,16 @@ checks.
 2. Make changes and update tests and documentation. Add new Markdown bullets
    under `## Unreleased` at the top of `CHANGELOG.md`. The release tool compares
    them with the previous stable source and dates the new section in the tag.
+   After publication, a checked PR updates the manifest and changelog on
+   `main` and restores an empty `## Unreleased` section.
 3. Run the lint, formatting, unit test and build commands above or follow
    [Build and Test](README.md#build-and-test).
 4. Push the branch and open a PR targeting `main`. Discuss protocol evidence and
    the test plan.
 5. Review **PR checks**, the release notes and evidence for hardware claims
-   before merging. Every merge into main authorizes a stable release, including
-   documentation and CI changes. Merge only when the changes are ready for
-   users.
+   before merging. Ordinary merges authorize a stable release, including
+   documentation and CI changes. Reserve `work/release-sync-*` for the
+   automated metadata PR, which does not publish another release.
 
 Pushes to `work/*` produce untested ZIPs. Open a PR to run the full suite on the
 proposed merge, or manually run **Build and Test** for a branch. Main verifies
@@ -117,5 +119,5 @@ use consistent fake IDs. Do not run physical device writes in CI. See
 
 ## Release process
 
-Merging a PR into `main` triggers publication after validation. See the
+Merging a regular PR into `main` triggers publication after validation. See the
 [release guide](docs/releases.md) for setup, version calculation and recovery.

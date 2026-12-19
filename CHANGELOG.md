@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Sync the changelog and manifest to main after each stable release.
+
+## 0.2.0 — 2026-12-19
+
 - Control ULED-AC panels and groups locally with on/off and brightness.
 - Monitor panel power and UDIM-AC connectivity in Home Assistant.
 - Run Connect presets from group buttons or the **Lighting preset** dropdown.
