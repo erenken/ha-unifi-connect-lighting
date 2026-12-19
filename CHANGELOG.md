@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-alpha.3 — 2026-12-19
 
 - Add a **Lighting preset** dropdown to eligible group devices alongside the existing Run buttons. It follows panel updates from Connect and the physical dimmer.
 - Confirmed the Run buttons and matching preset sensor work in Home Assistant with `v0.2.0-alpha.2`. Live testing of the dropdown is pending.
