@@ -79,7 +79,7 @@ Expect **Custom** for other settings, **Multiple matches** for ambiguous setting
 
 Starting with `v0.2.0-alpha.2`, open the group device and press **Run** beside the desired preset. You can also use **Button: Press** in a Home Assistant automation. Version `v0.2.0-alpha.1` has only the sensors.
 
-The development build adds a **Lighting preset** dropdown to the same device. Select a preset to run it once. The selection follows the reported panel settings, including changes from the wall dimmer. **Custom** and **Multiple matches** describe the current state and never run a preset. Use the individual Run button to reapply the current preset.
+Starting with `v0.2.0-alpha.3`, the same device has a **Lighting preset** dropdown. Select a preset to run it once. The selection follows the reported panel settings, including changes from the wall dimmer. **Custom** and **Multiple matches** describe the current state and never run a preset. Use the individual Run button to reapply the current preset.
 
 The dropdown considers only enabled presets. The **Matching preset** sensor also checks disabled schedules, so the two can differ. Duplicate preset names get numbered labels. The dropdown becomes unavailable if a member goes offline or no eligible presets remain.
 
