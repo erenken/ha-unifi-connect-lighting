@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-alpha.1 — 2026-12-19
 
 - Discover Connect automations and show their names and enabled states in Home Assistant.
 - Show the current matching preset for each eligible lighting group using per-panel power and brightness. Automation discovery is read-only and independent of light availability.
 - Verified installation of `v0.1.0-alpha.1` through HACS as a custom repository.
 - Show the latest GitHub version in the README, including prereleases.
 - Calculate versions with GitVersion and reuse the tested main build for approved releases.
+
+### Upgrade test from v0.1.0-alpha.1
+
+Update the existing installation through HACS and restart Home Assistant. Keep the current integration entry and HomeKit Bridge settings. Verify that the group light, individual panels and power readings still work. Check the automation count against Connect, then run a known lighting preset in Connect and check the group's **Matching preset** sensor. Automation discovery is awaiting live validation. This version cannot run automations or change schedules.
 
 ## 0.1.0-alpha.1 — 2026-12-19
 
