@@ -1,0 +1,103 @@
+name: Build and Test
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-tests-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Unit tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m compileall -q custom_components scripts tests/unit
+      - run: python -m unittest discover -s tests/unit -v
+      - run: python -m ruff check .
+      - run: python -m ruff format --check .
+
+  home-assistant:
+    name: Home Assistant integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: requirements-ha-test.txt
+      - run: python -m pip install -r requirements-ha-test.txt
+      - run: python -m pytest tests/ha -q
+
+  build:
+    name: Build integration ZIP
+    needs: [unit-tests, home-assistant]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Package integration
+        env:
+          SOURCE: ${{ github.head_ref || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ "$SOURCE" == work/* ]]; then
+            python scripts/build.py --preview "$GITHUB_RUN_NUMBER"
+          elif [[ -n "$RELEASE_TAG" ]]; then
+            python scripts/build.py --release-tag "$RELEASE_TAG"
+          else
+            python scripts/build.py
+          fi
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: unifi-connect-lighting-${{ inputs.release_tag || 'preview' }}
+          path: dist/
+          if-no-files-found: error
+
+  pr-checks:
+    name: PR checks
+    if: always()
+    needs: [unit-tests, home-assistant, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all test and build jobs
+        env:
+          UNIT: ${{ needs.unit-tests.result }}
+          HA: ${{ needs.home-assistant.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          test "$UNIT" = success
+          test "$HA" = success
+          test "$BUILD" = success

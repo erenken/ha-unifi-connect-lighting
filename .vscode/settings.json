@@ -1,0 +1,9 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
+  "python.testing.unittestEnabled": true,
+  "python.testing.pytestEnabled": false,
+  "python.testing.unittestArgs": ["-v", "-s", "tests/unit", "-p", "test_*.py"],
+  "editor.formatOnSave": true,
+  "[python]": {"editor.defaultFormatter": "charliermarsh.ruff"},
+  "files.exclude": {"**/__pycache__": true, "**/.ruff_cache": true}
+}

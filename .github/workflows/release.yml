@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Exact reviewed tag including v
+        required: true
+        type: string
+      approved:
+        description: I approve publication and have verified all claimed hardware support
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && inputs.approved && inputs.tag != ''
+    uses: ./.github/workflows/build-tests.yml
+    with:
+      release_tag: ${{ inputs.tag }}
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Retrieve tested package and changelog
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n "unifi-connect-lighting-$TAG" -D dist
+          test -s dist/notes.md
+          test -s "dist/unifi_connect_lighting-${TAG#v}.zip"
+      - name: Reserve a new tag and publish the approved commit
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          test "$(gh api "$api/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          releases=$(gh api --paginate "$api/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$TAG" <<< "$releases"; then
+            echo "::error::Release or draft already exists for $TAG"
+            exit 1
+          fi
+          args=()
+          if [[ "$TAG" == *-* ]]; then
+            args+=(--prerelease --latest=false)
+          fi
+          # Create only. An existing ref (including a concurrent creation) fails closed.
+          gh api --method POST "$api/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+          gh release create "$TAG" "dist/unifi_connect_lighting-${TAG#v}.zip" \
+            --verify-tag --title "$TAG" --notes-file dist/notes.md --generate-notes "${args[@]}"

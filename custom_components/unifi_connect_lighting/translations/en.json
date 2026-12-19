@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to UniFi OS",
+        "description": "Group lights, individual panel lights and supported power sensors are enabled by default. Use a dedicated local account. Enter a host or IP for HTTPS, or include the scheme and port. Explicit http:// sends credentials unencrypted. Disabling certificate verification allows impersonation. Use these options only on a trusted network.",
+        "data": {
+          "host": "Console host",
+          "username": "Local username",
+          "password": "Password",
+          "verify_ssl": "Verify certificate (HTTPS only)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate UniFi Connect",
+        "description": "Enter updated local credentials. The existing connection settings apply. HTTP sends credentials unencrypted.",
+        "data": {"username": "Local username", "password": "Password"}
+      }
+    },
+    "error": {
+      "invalid_host": "Enter a host, IP or HTTP(S) address with no path, query or credentials.",
+      "invalid_auth": "The console rejected the credentials.",
+      "no_permission": "The local account cannot access UniFi Connect.",
+      "console_redirect": "The console redirected the request. Enter the direct HTTPS address or a bare host or IP. Redirects are blocked to protect credentials.",
+      "certificate_error": "The console certificate could not be verified. Use a trusted certificate and matching hostname, or disable verification only on a trusted network.",
+      "cannot_connect": "Unable to reach the console login or read the Connect device list. Check the address, network and Connect availability."
+    },
+    "abort": {
+      "already_configured": "This console is already configured.",
+      "reauth_successful": "Reauthentication successful."
+    }
+  }
+}

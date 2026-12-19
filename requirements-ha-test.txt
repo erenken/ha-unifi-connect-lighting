@@ -1,0 +1,2 @@
+# Official HA test fixtures, matching Home Assistant 2026.12.2 (Python 3.14.2+).
+pytest-homeassistant==2026.12.2
