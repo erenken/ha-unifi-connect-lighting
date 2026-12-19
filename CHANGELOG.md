@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-alpha.1 — Unreleased
+## 0.1.0-alpha.1 — 2026-12-19
 
 - Update panel and group lights from local Connect WebSocket events, with automatic reconnection and periodic inventory polling.
 - Discover Connect groups automatically and expose one enabled dimmable light per group of supported ULED-AC panels. Group commands use the verified individual panel requests.
@@ -9,7 +9,7 @@
 - Enable ULED-AC lights and supported power sensors by default. Upgrade earlier integration-disabled entities while preserving manual choices.
 - Recognize ULED-AC and UDIM-AC inventory records by Connect 3.24.33 product name.
 - Support explicit HTTP alongside verified HTTPS and the optional certificate verification override.
-- Work-branch alpha ZIPs and an approval-gated release workflow with version checks and generated notes.
+- Work-branch alpha ZIPs, automatic version preparation and an approval-gated release workflow with version checks and generated notes.
 - Local LED panel icons for Home Assistant and HACS, included in manual installations.
 - Initial local UniFi OS authentication, Connect v2 inventory discovery and reauthentication.
 - Candidate LED-panel and dimmer inventory counts; restricted diagnostics.

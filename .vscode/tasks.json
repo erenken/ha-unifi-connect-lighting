@@ -24,6 +24,13 @@
       "problemMatcher": []
     },
     {
+      "label": "Preview next release version",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "args": ["-m", "scripts.versioning"],
+      "problemMatcher": []
+    },
+    {
       "label": "Build integration ZIP",
       "type": "process",
       "command": "${command:python.interpreterPath}",
