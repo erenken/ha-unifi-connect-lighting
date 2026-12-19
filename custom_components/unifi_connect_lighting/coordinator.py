@@ -10,14 +10,14 @@ from typing import Any
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import AuthenticationError, ConnectClient, ConnectError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
 from .models import LightingGroup, is_ac_panel, lighting_groups, panel_state
-from .presets import Automation, discover
+from .presets import Automation, discover, preset_options
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -67,6 +67,44 @@ class ConnectCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         self.command_lock = asyncio.Lock()
         self.websocket_panel_updates = 0
         self._during_refresh: dict[str, tuple[bool, int]] | None = None
+
+    def group_presets(self, group_id: str) -> dict[str, Automation]:
+        """Enabled presets for exactly the supported group members."""
+        group = self.groups.get(group_id)
+        if not self.last_update_success or not self.automations.last_update_success or not group:
+            return {}
+        return {
+            identifier: item
+            for identifier, item in (self.automations.data or {}).items()
+            if item.enabled and item.targets.keys() == group.panels.keys()
+        }
+
+    def group_online(self, group_id: str) -> bool:
+        group = self.groups.get(group_id)
+        return bool(group and all(panel.get("online") is True for panel in group.panels.values()))
+
+    async def run_preset(
+        self, group_id: str, identifier: str, *, option: str | None = None
+    ) -> None:
+        """Revalidate before a single request from either group control."""
+        expected = self.group_presets(group_id).get(identifier)
+        async with self.command_lock:
+            await self.async_refresh()
+            await self.automations.async_refresh()
+            current = self.group_presets(group_id)
+            if (
+                expected is None
+                or not self.group_online(group_id)
+                or current.get(identifier) != expected
+                or (option is not None and preset_options(current).get(option) != identifier)
+            ):
+                raise HomeAssistantError(
+                    "Preset changed or unavailable. Check the group in Connect."
+                )
+            try:
+                await self.client.run_automation(identifier)
+            except ConnectError as err:
+                raise HomeAssistantError(str(err)) from err
 
     async def listen(self) -> None:
         """Reconnect independently of the regular inventory and authentication checks."""

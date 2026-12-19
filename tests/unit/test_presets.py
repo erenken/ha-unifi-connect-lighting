@@ -6,7 +6,11 @@ from copy import deepcopy
 from pathlib import Path
 
 from custom_components.unifi_connect_lighting.models import lighting_groups
-from custom_components.unifi_connect_lighting.presets import discover, matching_preset
+from custom_components.unifi_connect_lighting.presets import (
+    discover,
+    matching_preset,
+    preset_options,
+)
 
 
 class TestPresets(unittest.TestCase):
@@ -20,6 +24,20 @@ class TestPresets(unittest.TestCase):
         self.records = json.loads((fixtures / "automations.json").read_text(encoding="utf-8"))[
             "data"
         ]
+
+    def test_unique_options(self):
+        records = [
+            dict(self.records[0], id=str(i), name=name)
+            for i, name in enumerate(
+                ["Reading", "Reading", "Custom", "Multiple matches", "Reading (2)"]
+            )
+        ]
+        options = preset_options(discover(records))
+        self.assertEqual(options, preset_options(discover(records[::-1])))
+        self.assertEqual(len(options), 5)
+        self.assertNotIn("Custom", options)
+        self.assertNotIn("Multiple matches", options)
+        self.assertEqual(options["Reading"], "0")
 
     def test_ambiguous_or_unknown_state(self):
         self.records.append(dict(self.records[0], id="duplicate", name="Another schedule"))

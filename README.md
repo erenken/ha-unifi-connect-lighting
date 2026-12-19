@@ -23,7 +23,7 @@ A local [Home Assistant](https://www.home-assistant.io/) custom integration for 
 | PoE LED panel | ULED-AT / `light` | Candidate discovery; untested | Dimmable light |
 | AC dimmer | UDIM-AC / connectivity `binary_sensor` | Read-only connectivity, button events pending | Programmable switch if events are available |
 | PoE dimmer | UDIM-AT / device triggers | Candidate discovery; untested | Programmable switch |
-| Connect automation | Inventory, matching preset and Run buttons | Matching observed live, Run pending live validation | Exclude from bridge |
+| Connect automation | Inventory, matching preset, Run buttons and lighting preset dropdown | Matching and buttons verified live. Dropdown pending live validation | Exclude from bridge |
 | Discovery diagnostics | `sensor` | Panel, dimmer and automation counts | Exclude from bridge |
 
 Offline replay of a Connect 3.24.33 inventory capture recognized ULED-AC and UDIM-AC records by product name and excluded displays. See [observed API responses](docs/api-discovery.md#observed-in-connect-32433).
@@ -78,6 +78,10 @@ The **Matching preset** sensor appears on groups with a panel-only automation ta
 Expect **Custom** for other settings, **Multiple matches** for ambiguous settings and **Unknown** when a panel is offline. The sensor becomes unavailable if the group no longer has eligible presets or the automation request fails.
 
 Starting with `v0.2.0-alpha.2`, open the group device and press **Run** beside the desired preset. You can also use **Button: Press** in a Home Assistant automation. Version `v0.2.0-alpha.1` has only the sensors.
+
+Starting with `v0.2.0-alpha.3`, the same device has a **Lighting preset** dropdown. Select a preset to run it once. The selection follows the reported panel settings, including changes from the wall dimmer. **Custom** and **Multiple matches** describe the current state and never run a preset. Use the individual Run button to reapply the current preset.
+
+The dropdown considers only enabled presets. The **Matching preset** sensor also checks disabled schedules, so the two can differ. Duplicate preset names get numbered labels. The dropdown becomes unavailable if a member goes offline or no eligible presets remain.
 
 Buttons appear for enabled panel-only presets with exactly the group's supported panels. All members must be online. A press checks the latest group and preset, then sends one Run request to Connect. Watch **Matching preset** for the resulting light settings. The integration never changes schedules. Keep just the group light in HomeKit Bridge for one tile.
 

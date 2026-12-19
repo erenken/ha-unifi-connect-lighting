@@ -9,7 +9,7 @@
 
 ## Intended entity types
 
-Automation inventory refreshes independently of panel updates. The matching preset sensor uses exact target IDs and compares individual panel states instead of group averages. It ignores non-lighting actions and mixed targets. Each Run button rechecks group membership and the enabled preset before sending one request. Schedule changes remain future work.
+Automation inventory refreshes independently of panel updates. The matching preset sensor uses exact target IDs and compares individual panel states instead of group averages. It ignores non-lighting actions and mixed targets. Run buttons and the group selector share a command lock and recheck group membership and the enabled preset before sending one request. The selector also checks that the chosen label still maps to the same automation. Only panel observations change the displayed selection. Schedule changes remain future work.
 
 | Capability | Home Assistant | HomeKit Bridge |
 |---|---|---|

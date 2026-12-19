@@ -5,12 +5,10 @@ from __future__ import annotations
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .api import ConnectError
 from .const import DOMAIN
 from .coordinator import ConnectCoordinator
 from .presets import Automation
@@ -25,12 +23,10 @@ async def async_setup_entry(
 
     @callback
     def discover_buttons() -> None:
-        if not coordinator.last_update_success or not inventory.last_update_success:
-            return
-        for group_id, group in coordinator.groups.items():
-            for identifier, item in (inventory.data or {}).items():
+        for group_id in coordinator.groups:
+            for identifier in coordinator.group_presets(group_id):
                 key = (group_id, identifier)
-                if key in known or not item.enabled or item.targets.keys() != group.panels.keys():
+                if key in known:
                     continue
                 known.add(key)
                 async_add_entities([RunPreset(coordinator, entry.entry_id, group_id, identifier)])
@@ -79,30 +75,11 @@ class RunPreset(CoordinatorEntity[ConnectCoordinator], ButtonEntity):
 
     @property
     def available(self) -> bool:
-        group = self.coordinator.groups.get(self._group_id)
-        item = self._item
-        return bool(
+        return (
             super().available
-            and self.coordinator.automations.last_update_success
-            and group
-            and item
-            and item.enabled
-            and item.targets.keys() == group.panels.keys()
-            and all(panel.get("online") is True for panel in group.panels.values())
+            and self.coordinator.group_online(self._group_id)
+            and self._identifier in self.coordinator.group_presets(self._group_id)
         )
 
     async def async_press(self) -> None:
-        expected = self._item
-        async with self.coordinator.command_lock:
-            # Check for edits made in Connect since the last five-minute poll.
-            await self.coordinator.async_refresh()
-            await self.coordinator.automations.async_refresh()
-            if not self.available or self._item != expected:
-                raise HomeAssistantError(
-                    "Preset changed or unavailable. Check the group in Connect."
-                )
-            try:
-                await self.coordinator.client.run_automation(self._identifier)
-            except ConnectError as err:
-                raise HomeAssistantError(str(err)) from err
-            # WebSocket events and the regular poll report the actual resulting state.
+        await self.coordinator.run_preset(self._group_id, self._identifier)

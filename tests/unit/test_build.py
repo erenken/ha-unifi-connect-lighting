@@ -59,6 +59,7 @@ class TestBuild(unittest.TestCase):
                         "__init__.py",
                         "binary_sensor.py",
                         "button.py",
+                        "select.py",
                         "presets.py",
                         "websocket.py",
                         "translations/en.json",

@@ -276,6 +276,72 @@ async def test_automation_discovery(hass: HomeAssistant, automation_inventory, s
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_group_preset_selector(hass: HomeAssistant, automation_inventory, socket_listener):
+    fixtures = Path(__file__).parents[1] / "fixtures"
+    devices = json.loads((fixtures / "connect_inventory.json").read_text(encoding="utf-8"))["data"]
+    devices.append(dict(deepcopy(devices[0]), id="panel-2"))
+    records = json.loads((fixtures / "automations.json").read_text(encoding="utf-8"))["data"]
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id=DATA["host"])
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    with (
+        patch(GET_DEVICES, return_value=devices),
+        patch.object(ConnectClient, "run_automation") as run,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert not hass.states.async_entity_ids("select")
+        automation_inventory.return_value = records
+        await entry.runtime_data.automations.async_refresh()
+        await hass.async_block_till_done()
+        key = f"{entry.entry_id}_group:group-1"
+        group = registry.async_get_entity_id("light", DOMAIN, key + "_light")
+        selector = registry.async_get_entity_id("select", DOMAIN, key + "_preset_select")
+        assert registry.async_get(selector).device_id == registry.async_get(group).device_id
+        assert hass.states.get(selector).state == "Reading"
+        assert hass.states.get(selector).attributes["options"] == ["Evening", "Reading"]
+        run.assert_not_awaited()
+
+        async def choose(option):
+            await hass.services.async_call(
+                "select", "select_option", {"entity_id": selector, "option": option}, blocking=True
+            )
+
+        await choose("Evening")
+        run.assert_awaited_once_with("preset-c")
+        assert hass.states.get(selector).state == "Reading"
+        run.reset_mock()
+        update = socket_listener.await_args.args[0]
+        update("panel-1", True, 20)
+        assert hass.states.get(selector).state == "Custom"
+        await choose("Custom")
+        update("panel-2", True, 25)
+        assert hass.states.get(selector).state == "Evening"
+        assert "Custom" not in hass.states.get(selector).attributes["options"]
+        records.append(dict(records[2], id="preset-d", name="Duplicate"))
+        await entry.runtime_data.automations.async_refresh()
+        assert hass.states.get(selector).state == "Multiple matches"
+        await choose("Multiple matches")
+        records[2]["enabled"] = False
+        with pytest.raises(HomeAssistantError, match="Preset changed"):
+            await choose("Evening")
+        assert hass.states.get(selector).state == "Duplicate"
+        devices[-1]["online"] = False
+        await entry.runtime_data.async_refresh()
+        assert hass.states.get(selector).state == STATE_UNAVAILABLE
+        devices[-1]["online"] = True
+        await entry.runtime_data.async_refresh()
+        automation_inventory.return_value = []
+        await entry.runtime_data.automations.async_refresh()
+        assert hass.states.get(selector).state == STATE_UNAVAILABLE
+        automation_inventory.return_value = records
+        await entry.runtime_data.automations.async_refresh()
+        assert hass.states.get(selector).state == "Duplicate"
+        assert len(hass.states.async_entity_ids("select")) == 1
+        run.assert_not_awaited()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_run_preset(hass: HomeAssistant, automation_inventory):
     fixtures = Path(__file__).parents[1] / "fixtures"
     devices = json.loads((fixtures / "connect_inventory.json").read_text(encoding="utf-8"))["data"]
