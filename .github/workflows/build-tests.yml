@@ -6,11 +6,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      release_tag:
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -64,25 +59,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
-      - name: Package integration
+      - name: Calculate branch version and package integration
         env:
-          SOURCE: ${{ github.head_ref || github.ref_name }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE: ${{ github.ref_name }}
         run: |
-          if [[ "$SOURCE" == work/* ]]; then
-            python scripts/build.py --preview "$GITHUB_RUN_NUMBER"
-          elif [[ -n "$RELEASE_TAG" ]]; then
-            python scripts/build.py --release-tag "$RELEASE_TAG"
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && ("$SOURCE" == main || "$SOURCE" == work/*) ]]; then
+            dotnet tool install GitVersion.Tool --version 6.8.2 --tool-path "$RUNNER_TEMP/gitversion"
+            version=$("$RUNNER_TEMP/gitversion/dotnet-gitversion" /config GitVersion.yml /showvariable SemVer /nofetch)
+            python -m scripts.release_build "$SOURCE" "$version"
+            echo "GitVersion calculated **$version**" >> "$GITHUB_STEP_SUMMARY"
           else
-            python scripts/build.py
+            python scripts/build.py --preview "$GITHUB_RUN_NUMBER"
           fi
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: unifi-connect-lighting-${{ inputs.release_tag || 'preview' }}
+          name: unifi-connect-lighting-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || 'preview' }}
           path: dist/
           if-no-files-found: error
 

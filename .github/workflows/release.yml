@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: release-main
@@ -23,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      run: ${{ steps.version.outputs.run }}
+      digest: ${{ steps.digest.outputs.digest }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -32,21 +35,23 @@ jobs:
         with:
           python-version: '3.14'
       - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m scripts.versioning --resolve
+      - id: digest
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          BUILD_RUN: ${{ steps.version.outputs.run }}
         run: |
           set -euo pipefail
-          tag=$(python -m scripts.versioning --check)
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "### Reviewed release $tag" >> "$GITHUB_STEP_SUMMARY"
-
-  validate:
-    needs: version
-    uses: ./.github/workflows/build-tests.yml
-    with:
-      release_tag: ${{ needs.version.outputs.tag }}
+          cd dist
+          digest=$(sha256sum "unifi_connect_lighting-${TAG#v}.zip" notes.md gitversion.txt | sha256sum)
+          echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
+          echo "### $TAG from [Build and Test](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/$BUILD_RUN) at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Publish ${{ needs.version.outputs.tag }}
-    needs: [version, validate]
+    needs: version
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -58,10 +63,15 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
     steps:
       - name: Retrieve tested package and changelog
+        env:
+          BUILD_RUN: ${{ needs.version.outputs.run }}
+          EXPECTED: ${{ needs.version.outputs.digest }}
         run: |
-          gh run download "$GITHUB_RUN_ID" -n "unifi-connect-lighting-$TAG" -D dist
-          test -s dist/notes.md
-          test -s "dist/unifi_connect_lighting-${TAG#v}.zip"
+          set -euo pipefail
+          gh run download "$BUILD_RUN" -n unifi-connect-lighting-main -D dist
+          cd dist
+          digest=$(sha256sum "unifi_connect_lighting-${TAG#v}.zip" notes.md gitversion.txt | sha256sum)
+          test "${digest%% *}" = "$EXPECTED"
       - name: Reserve a new tag and publish the approved commit
         run: |
           set -euo pipefail

@@ -1,4 +1,4 @@
-[![Build and Test](https://github.com/erenken/ha-unifi-connect-lighting/actions/workflows/build-tests.yml/badge.svg)](https://github.com/erenken/ha-unifi-connect-lighting/actions/workflows/build-tests.yml) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Build and Test](https://github.com/erenken/ha-unifi-connect-lighting/actions/workflows/build-tests.yml/badge.svg)](https://github.com/erenken/ha-unifi-connect-lighting/actions/workflows/build-tests.yml) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration) [![Version](https://img.shields.io/github/v/release/erenken/ha-unifi-connect-lighting?include_prereleases&label=version)](https://github.com/erenken/ha-unifi-connect-lighting/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 # UniFi Connect Lighting
 
@@ -34,7 +34,7 @@ For development/testing only. No stable release has been published.
 
 ### HACS (custom repository)
 
-Once a reviewed release is available:
+Installation through HACS was verified with `v0.1.0-alpha.1`.
 
 1. Open **HACS** in Home Assistant, open the menu and choose **Custom repositories**.
 2. Add `https://github.com/erenken/ha-unifi-connect-lighting` as category **Integration**.
@@ -131,7 +131,7 @@ python -m pytest tests/ha -q
 
 The [Build and Test workflow](.github/workflows/build-tests.yml) runs for pushes, PRs targeting `main`, and manual dispatches. It tests the transport and discovery code on Python 3.12, 3.13 and 3.14, checks lint/format, runs Home Assistant integration tests on Python 3.14, and produces a versioned installable ZIP artifact only after tests pass. The aggregate **PR checks** job requires all test and build jobs to succeed. See [contributing](CONTRIBUTING.md) for branch protection and VS Code setup.
 
-Work branches produce numbered alpha ZIPs for manual testing. The separate [Release workflow](.github/workflows/release.yml) requires a maintainer to approve a specific version on `main`. HACS installs the integration from the tagged source tree. The attached ZIP is for manual extraction into the Home Assistant configuration directory. See the [release guide](docs/releases.md).
+GitVersion calculates alpha versions for work branches and stable versions for `main`. The separate [Release workflow](.github/workflows/release.yml) reuses the tested ZIP from the approved main commit. A maintainer must approve publication. HACS installs the integration from the tagged source tree. The attached ZIP is for manual extraction into the Home Assistant configuration directory. See the [release guide](docs/releases.md).
 
 ## Documentation & Usage
 

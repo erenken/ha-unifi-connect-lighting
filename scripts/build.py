@@ -38,19 +38,8 @@ def release_notes(version: str, tag: str, changelog: str) -> str:
     return notes.strip() + "\n"
 
 
-def build(output: Path, preview: int | None = None, tag: str | None = None) -> Path:
-    manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
-    if manifest["domain"] != COMPONENT.name:
-        raise ValueError("Manifest domain must match component folder")
-    version = package_version(manifest["version"], preview)
-    output.mkdir(exist_ok=True, parents=True)
-    if tag is not None:
-        if preview is not None:
-            raise ValueError("Cannot release a preview override")
-        notes = release_notes(version, tag, (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
-        (output / "notes.md").write_text(notes, encoding="utf-8")
-    target = output / f"{COMPONENT.name}-{version}.zip"
-    files = [
+def component_files() -> list[Path]:
+    return [
         *COMPONENT.glob("*.py"),
         COMPONENT / "manifest.json",
         COMPONENT / "strings.json",
@@ -58,10 +47,35 @@ def build(output: Path, preview: int | None = None, tag: str | None = None) -> P
         COMPONENT / "brand/icon.png",
         COMPONENT / "brand/icon@2x.png",
     ]
+
+
+def build(
+    output: Path,
+    preview: int | None = None,
+    tag: str | None = None,
+    *,
+    calculated: str | None = None,
+) -> Path:
+    manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["domain"] != COMPONENT.name:
+        raise ValueError("Manifest domain must match component folder")
+    version = package_version(manifest["version"], preview)
+    if calculated is not None:
+        if preview is not None or tag is not None:
+            raise ValueError("Cannot combine a calculated preview with another version")
+        version = package_version(calculated)
+    output.mkdir(exist_ok=True, parents=True)
+    if tag is not None:
+        if preview is not None:
+            raise ValueError("Cannot release a preview override")
+        notes = release_notes(version, tag, (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+        (output / "notes.md").write_text(notes, encoding="utf-8")
+    target = output / f"{COMPONENT.name}-{version}.zip"
+    files = component_files()
     with ZipFile(target, "w") as archive:
         for path in sorted(files, key=lambda p: p.as_posix()):
             data = path.read_bytes()
-            if preview is not None and path.name == "manifest.json":
+            if version != manifest["version"] and path.name == "manifest.json":
                 data = (json.dumps(dict(manifest, version=version), indent=2) + "\n").encode()
             info = ZipInfo(path.relative_to(ROOT).as_posix())
             info.compress_type = ZIP_DEFLATED

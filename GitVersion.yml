@@ -1,0 +1,17 @@
+workflow: GitHubFlow/v1
+tag-prefix: 'v'
+branches:
+  main:
+    label: ''
+    increment: Patch
+    mode: ContinuousDeployment
+    prevent-increment:
+      of-merged-branch: true
+  work:
+    regex: '^work/'
+    label: alpha
+    increment: Minor
+    mode: ContinuousDelivery
+    prevent-increment:
+      when-current-commit-tagged: false
+    source-branches: [main]
