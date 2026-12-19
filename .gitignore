@@ -1,0 +1,46 @@
+# Python bytecode, builds and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.python-version
+# Test, lint and coverage artifacts
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+test-results/
+# VS Code: commit shared settings/tasks/extensions, not personal overrides
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/extensions.json
+!.vscode/launch.json
+*.code-workspace
+.idea/
+# Local Home Assistant runtime and credentials
+/config/
+/home-assistant-config/
+.storage/
+secrets.yaml
+.env
+.env.*
+!.env.example
+*.har
+*.pcap
+*.pcapng
+*.capture.json
+*.log
+# OS clutter
+.DS_Store
+Thumbs.db
+Desktop.ini

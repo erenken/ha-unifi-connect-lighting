@@ -1,0 +1,31 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to UniFi OS",
+        "description": "Read-only alpha. Use a dedicated local console account with access to Connect. Enter the console host or HTTPS origin. Disable certificate verification only for a trusted local console with a self-signed certificate.",
+        "data": {
+          "host": "Console host",
+          "username": "Local username",
+          "password": "Password",
+          "verify_ssl": "Verify TLS certificate"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate UniFi Connect",
+        "description": "Enter updated local account credentials.",
+        "data": {"username": "Local username", "password": "Password"}
+      }
+    },
+    "error": {
+      "invalid_host": "Enter a valid console HTTPS origin.",
+      "invalid_auth": "The console rejected the credentials.",
+      "no_permission": "The local account cannot access UniFi Connect.",
+      "cannot_connect": "Unable to read the Connect device list. Check access, certificate and Connect availability."
+    },
+    "abort": {
+      "already_configured": "This console is already configured.",
+      "reauth_successful": "Reauthentication successful."
+    }
+  }
+}
