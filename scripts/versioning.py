@@ -1,17 +1,15 @@
-"""Preview a release, prepare its PR, or validate a reviewed release on main."""
+"""Preview release versions from published tags without modifying the source checkout."""
 
 import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from scripts.build import COMPONENT, ROOT, VERSION, build, package_version, release_notes
-from scripts.release_build import download, verify
+from scripts.build import COMPONENT, ROOT, VERSION, package_version, release_notes
 
 MANIFEST = COMPONENT / "manifest.json"
 CHANGELOG = ROOT / "CHANGELOG.md"
@@ -74,107 +72,84 @@ def checked_tag(version: str, log: str, latest: str | None) -> str:
 
 
 def git(*args: str) -> str:
-    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+    return subprocess.check_output(["git", *args], cwd=ROOT, encoding="utf-8").strip()
 
 
-def github_cli() -> str:
-    """Also support VS Code sessions started before the Windows CLI installer ran."""
-    executable = shutil.which("gh")
-    if executable:
-        return executable
-    if os.name == "nt":
-        installed = Path(os.environ["ProgramFiles"]) / "GitHub CLI" / "gh.exe"
-        if installed.is_file():
-            return str(installed)
-    raise ValueError("Install GitHub CLI and run gh auth login to read the main build")
+FIRST_STABLE = "0.2.0"
+
+
+def release_source(tag: str) -> str:
+    """Generated tags point one metadata commit past the tested source."""
+    commit = git("rev-parse", f"{tag}^{{commit}}")
+    if git("show", "-s", "--format=%s", commit) == f"Release {tag}":
+        parent = git("rev-parse", f"{commit}^")
+        if git("show", "-s", "--format=%b", commit) == f"Release-source: {parent}":
+            return parent
+    return commit
+
+
+def calculate_base(stable: str | None, executable: str) -> str:
+    """Let GitVersion see the last stable version on its actual source in a private clone."""
+    if not stable:
+        return FIRST_STABLE
+    tag = f"v{stable}"
+    parent = release_source(tag)
+    head = git("rev-parse", "HEAD")
+    if (
+        parent == head
+        or subprocess.run(["git", "merge-base", "--is-ancestor", parent, head], cwd=ROOT).returncode
+    ):
+        raise ValueError("Use a new commit based on the latest stable release")
+    # The published tag includes HACS metadata and is not an ancestor of main.
+    # Only the disposable clone gets a source anchor. No release ref is moved.
+    with TemporaryDirectory() as folder:
+        subprocess.run(
+            ["git", "clone", "-q", "--no-tags", "--no-checkout", str(ROOT), folder], check=True
+        )
+        subprocess.run(["git", "switch", "-q", "-C", "main", head], cwd=folder, check=True)
+        subprocess.run(["git", "update-ref", f"refs/tags/{tag}", parent], cwd=folder, check=True)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+        if Path(executable).is_file():
+            executable = str(Path(executable).resolve())
+        version = subprocess.check_output(
+            [executable, "/config", "GitVersion.yml", "/showvariable", "SemVer", "/nofetch"],
+            cwd=folder,
+            env=env,
+            text=True,
+        ).strip()
+    if "-" in package_version(version) or version_key(version) <= version_key(stable):
+        raise ValueError("GitVersion must advance the stable release")
+    return version
+
+
+def proposal(channel: str, executable: str) -> tuple[str, str | None]:
+    tags = git("tag", "--list", "v*").splitlines()
+    stable = latest_version([tag for tag in tags if "-" not in tag])
+    base = calculate_base(stable, executable)
+    # Prereleases for a different base must not change the stable release sequence.
+    latest = latest_version([tag for tag in tags if tag.startswith(f"v{base}-")])
+    version = next_version(base, latest, channel)
+    if f"v{version}" in tags:
+        raise ValueError("Tag already exists")
+    if latest and channel != "stable" and latest.split("-")[1].startswith(channel + "."):
+        if release_source("v" + latest) == git("rev-parse", "HEAD"):
+            raise ValueError("This commit has already been published on that channel")
+    return version, stable
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--apply", action="store_true", help="Update files on the current work branch"
-    )
-    mode.add_argument(
-        "--pr", action="store_true", help="Create a work branch and open a release PR"
-    )
-    mode.add_argument(
-        "--check", action="store_true", help="Print the validated tag for publication"
-    )
-    mode.add_argument(
-        "--resolve", action="store_true", help="Resolve the tested main artifact in Actions"
-    )
-    parser.add_argument("--channel", choices=CHANNELS)
+    parser.add_argument("--channel", choices=CHANNELS, default="stable")
+    parser.add_argument("--gitversion", default="dotnet-gitversion")
     args = parser.parse_args()
-    if (args.check or args.resolve) and args.channel:
-        parser.error("Publication uses the reviewed channel")
-    if args.pr:
-        if git("status", "--porcelain"):
-            parser.error("--pr requires a clean checkout")
-        git("fetch", "origin", "main", "--tags")
-        if git("rev-parse", "HEAD") != git("rev-parse", "origin/main"):
-            parser.error("Start --pr from the latest origin/main commit")
-    if args.apply and not git("branch", "--show-current").startswith("work/"):
-        parser.error("--apply requires a work/* branch")
-
-    latest = latest_version(git("tag", "--list", "v*").splitlines())
-    manifest = MANIFEST.read_text(encoding="utf-8")
-    current = json.loads(manifest)["version"]
-    log = CHANGELOG.read_text(encoding="utf-8")
-    if args.check or args.resolve:
-        tag = checked_tag(current, log, latest)
-        if args.resolve:
-            output = ROOT / "dist"
-            run = download(github_cli(), git("rev-parse", "HEAD"), output)
-            verify(output, current, log)
-            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
-                print(f"run={run}", file=stream)
-                print(f"tag={tag}", file=stream)
-        print(tag)
-        return
-
-    gh = github_cli()
-    with TemporaryDirectory() as folder:
-        download(gh, git("rev-parse", "origin/main"), Path(folder))
-        base = (Path(folder) / "gitversion.txt").read_text(encoding="utf-8").strip()
-    version = next_version(base, latest, args.channel or "stable")
-    tag = "v" + version
-    print(f"Latest local tag: {'v' + latest if latest else 'none'} | Proposed: {tag}")
-    if not (args.apply or args.pr):
-        return
-    _, manifest, log = prepare(manifest, log, version, date.today())
-    branch = f"work/release-{tag}"
-    if args.pr:
-        git("switch", "-c", branch)
-    MANIFEST.write_text(manifest, encoding="utf-8")
-    CHANGELOG.write_text(log, encoding="utf-8")
-    print(build(ROOT / "dist", tag=tag))
-    if args.pr:
-        title = f"Prepare {tag}"
-        git("add", "--", str(MANIFEST), str(CHANGELOG))
-        git("commit", "-m", title)
-        git("push", "--no-follow-tags", "-u", "origin", branch)
-        subprocess.run(
-            [
-                gh,
-                "pr",
-                "create",
-                "--base",
-                "main",
-                "--head",
-                branch,
-                "--title",
-                title,
-                "--body-file",
-                "dist/notes.md",
-            ],
-            cwd=ROOT,
-            check=True,
-        )
+    version, _ = proposal(args.channel, args.gitversion)
+    print("v" + version)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, FileNotFoundError) as error:
+    except FileNotFoundError as error:
+        raise SystemExit("Install GitVersion.Tool 6.8.2 or specify --gitversion PATH") from error
+    except ValueError as error:
         raise SystemExit(str(error)) from error

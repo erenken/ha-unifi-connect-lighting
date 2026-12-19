@@ -92,5 +92,11 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preview", type=int, help="CI alpha build number")
     mode.add_argument("--release-tag", help="Validate tag and extract dated changelog notes")
+    parser.add_argument("--alpha-base", help="Calculated numeric base for a work preview")
     args = parser.parse_args()
-    print(build(ROOT / "dist", args.preview, args.release_tag))
+    if args.alpha_base is not None:
+        if args.preview is None or "-" in args.alpha_base:
+            parser.error("--alpha-base requires a numeric base and --preview")
+        print(build(ROOT / "dist", calculated=package_version(args.alpha_base, args.preview)))
+    else:
+        print(build(ROOT / "dist", args.preview, args.release_tag))
