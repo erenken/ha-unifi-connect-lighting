@@ -2,7 +2,7 @@
 
 [![Build and Test](https://github.com/erenken/ha-unifi-connect-lighting/actions/workflows/build-tests.yml/badge.svg)](https://github.com/erenken/ha-unifi-connect-lighting/actions/workflows/build-tests.yml)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/github/v/release/erenken/ha-unifi-connect-lighting?label=version)](https://github.com/erenken/ha-unifi-connect-lighting/releases)
+[![Version](https://img.shields.io/github/v/release/erenken/ha-unifi-connect-lighting?label=version&sort=semver)](https://github.com/erenken/ha-unifi-connect-lighting/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Control [UniFi Connect](https://ui.com/) LED panels and lighting groups locally
