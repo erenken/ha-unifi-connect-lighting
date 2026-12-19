@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.1 — 2026-12-19
+
 - Sync the changelog and manifest to main after each stable release.
 
 ## 0.2.0 — 2026-12-19
