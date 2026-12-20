@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 — 2026-12-20
 
 - Check branch names and Markdown on pull requests.
 
