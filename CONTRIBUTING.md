@@ -2,8 +2,8 @@
 
 ## Contributor setup
 
-Clone the repository or fork it on GitHub. Maintainers can work from the shared
-repository; external contributors should fork and open a PR.
+Open a PR from a `work/*` branch in this repository. External contributors
+can propose a change in an issue so a maintainer can prepare the branch.
 
 ### Windows and PowerShell
 
@@ -100,14 +100,12 @@ In GitHub Settings → Rules → Rulesets, target `main` with an active branch
 ruleset:
 
 - Require a pull request before merging.
-- Require status check **PR checks** (select the GitHub Actions check after its
-  first run).
+- Require **PR checks** and **Repository checks** from GitHub Actions.
 - Require branches to be up to date before merging.
 - Block force pushes and deletion of `main`.
 
-Maintainers can decide whether to require additional independent approvals. The
-workflow defines the status check; a repository ruleset is a separate GitHub
-setting.
+The ruleset requires a PR and zero approving reviews. Maintainers may merge
+their own PR after the required checks pass.
 
 ## Tests and privacy
 

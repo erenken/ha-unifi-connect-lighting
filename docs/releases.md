@@ -5,7 +5,7 @@
 | Event | Result |
 | --- | --- |
 | Push to `work/*` | Untested ZIP in Actions. No tag or GitHub release. |
-| Open or update a PR into `main` | Required **PR checks** and ZIP packaging. |
+| Open or update a PR into `main` | Run **Repository checks**, **PR checks** and ZIP packaging. |
 | Run **Build and Test** manually | Full validation and a ZIP artifact. |
 | Merge an ordinary PR into `main` | Publish after validation. |
 | Merge the verified metadata PR | Update files without another release. |
@@ -18,8 +18,8 @@ PR fails the release source check.
 ## Repository settings
 
 1. Keep the [main ruleset](../CONTRIBUTING.md#recommended-repository-rule)
-   active with up-to-date branches and **PR checks** required from GitHub
-   Actions. Protect `v*` tags against updates and deletion.
+   active with up-to-date branches. Require **Repository checks** and
+   **PR checks** from GitHub Actions. Protect `v*` tags against updates and deletion.
 2. In **Settings → Environments → release**, keep deployments restricted to the
    `main` branch. The PR merge authorizes publication. A separate reviewer
    gate would pause the publish job for approval.

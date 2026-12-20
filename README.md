@@ -287,3 +287,7 @@ with Ubiquiti or Home Assistant. The local authentication and discovery approach
 was informed by
 [iamslan/ha-unifi-connect](https://github.com/iamslan/ha-unifi-connect),
 licensed under MIT.
+
+## Contributor checks
+
+See [AGENT.md](AGENT.md) for the branch policy, validation commands and release guidance.
